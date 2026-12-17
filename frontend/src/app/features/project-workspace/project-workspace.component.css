@@ -1,0 +1,112 @@
+.breadcrumb-row {
+  margin-bottom: 12px;
+}
+
+.back-link {
+  padding-left: 4px;
+}
+
+.project-header {
+  padding: 20px 24px;
+  margin-bottom: 18px;
+}
+
+.header-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.title-meta {
+  flex: 1 1 460px;
+}
+
+.title-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+h1 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.project-description {
+  margin: 8px 0 12px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.meta-pill mat-icon {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+  color: var(--text-muted);
+}
+
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.asof-field {
+  width: 185px;
+}
+
+.historical-banner {
+  margin-top: 14px;
+}
+
+.project-kpis {
+  margin-bottom: 16px;
+}
+
+.overall-bar-card {
+  padding: 16px 22px;
+  margin-bottom: 18px;
+}
+
+.workspace-tabs {
+  margin-top: 8px;
+}
+
+.master-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(320px, 1fr);
+  gap: 18px;
+  margin-top: 18px;
+  align-items: start;
+}
+
+@media (max-width: 1120px) {
+  .master-detail-layout {
+    grid-template-columns: 1fr;
+  }
+}

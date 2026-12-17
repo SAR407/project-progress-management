@@ -1,0 +1,165 @@
+{
+  "info": {
+    "_postman_id": "d4c5b219-8b9f-4e43-8a19-1c2d3e4f5a6b",
+    "name": "Duration-Based Project Progress Calculation API",
+    "description": "Postman collection for testing all Project, Task, Progress, Calendar, and Health endpoints.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api" },
+    { "key": "projectId", "value": "proj-website-dev" },
+    { "key": "taskId", "value": "task-leaf-dashboard-dev" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health"
+      }
+    },
+    {
+      "name": "Projects",
+      "item": [
+        {
+          "name": "List Active Projects (with Progress Overview)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/projects?includeProgress=true"
+          }
+        },
+        {
+          "name": "Create Project",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"projectName\": \"Infrastructure Upgrade\",\n  \"description\": \"Core network and compute modernization\",\n  \"timezone\": \"America/New_York\",\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2027-02-28\"\n}"
+            },
+            "url": "{{baseUrl}}/projects"
+          }
+        },
+        {
+          "name": "Get Project Details",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/projects/{{projectId}}"
+          }
+        },
+        {
+          "name": "Update Project",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Updated project scope and delivery description\"\n}"
+            },
+            "url": "{{baseUrl}}/projects/{{projectId}}"
+          }
+        },
+        {
+          "name": "Get Overall Project Progress",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/projects/{{projectId}}/progress?includeHierarchy=true"
+          }
+        },
+        {
+          "name": "Soft-Delete Project",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/projects/{{projectId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "item": [
+        {
+          "name": "List Project Tasks",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/projects/{{projectId}}/tasks"
+          }
+        },
+        {
+          "name": "Create Task",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"parentId\": \"task-group-frontend-dev\",\n  \"taskName\": \"Accessibility Audit\",\n  \"taskType\": \"LEAF_TASK\",\n  \"startDate\": \"2026-12-10\",\n  \"endDate\": \"2026-12-22\",\n  \"status\": \"IN_PROGRESS\",\n  \"activePercentage\": 40\n}"
+            },
+            "url": "{{baseUrl}}/projects/{{projectId}}/tasks"
+          }
+        },
+        {
+          "name": "Update Task Details",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taskName\": \"Dashboard & Analytics Development\"\n}"
+            },
+            "url": "{{baseUrl}}/projects/{{projectId}}/tasks/{{taskId}}"
+          }
+        },
+        {
+          "name": "Get Task or Subtree Progress",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/projects/{{projectId}}/tasks/{{taskId}}/progress"
+          }
+        },
+        {
+          "name": "Update Leaf Task Progress",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"activePercentage\": 90,\n  \"status\": \"IN_PROGRESS\"\n}"
+            },
+            "url": "{{baseUrl}}/projects/{{projectId}}/tasks/{{taskId}}/progress"
+          }
+        },
+        {
+          "name": "Soft-Delete Task",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/projects/{{projectId}}/tasks/{{taskId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Project Calendar",
+      "item": [
+        {
+          "name": "Get Project Calendar",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/projects/{{projectId}}/calendar"
+          }
+        },
+        {
+          "name": "Update Project Calendar",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workingDaysOfWeek\": [1, 2, 3, 4, 5],\n  \"holidays\": [\n    { \"date\": \"2026-12-25\", \"name\": \"Christmas Day\" },\n    { \"date\": \"2027-01-01\", \"name\": \"New Year's Day\" }\n  ],\n  \"timezone\": \"UTC\"\n}"
+            },
+            "url": "{{baseUrl}}/projects/{{projectId}}/calendar"
+          }
+        }
+      ]
+    }
+  ]
+}

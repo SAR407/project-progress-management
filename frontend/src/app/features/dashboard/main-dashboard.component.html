@@ -1,0 +1,299 @@
+<div class="app-container">
+  <div class="page-hero">
+    <div>
+      <span class="eyebrow">Portfolio Progress Control</span>
+      <h1>Duration-Based Project Progress</h1>
+      <p class="hero-subtitle">
+        Track planned vs. actual execution across multi-level project hierarchies and configurable working calendars.
+      </p>
+    </div>
+
+    <div class="hero-actions">
+      <button mat-stroked-button type="button" (click)="loadPortfolio()" [disabled]="loading">
+        <mat-icon>refresh</mat-icon>
+        Refresh
+      </button>
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        class="create-project-btn"
+        (click)="openCreateDialog()"
+      >
+        <mat-icon>add</mat-icon>
+        Create Project
+      </button>
+    </div>
+  </div>
+
+  <div class="error-banner" *ngIf="errorMessage">
+    <div>
+      <strong>Unable to load portfolio data:</strong> {{ errorMessage }}
+    </div>
+    <button mat-stroked-button color="warn" (click)="loadPortfolio()">Retry</button>
+  </div>
+
+  <!-- Portfolio KPI Summary Grid -->
+  <section class="kpi-grid" aria-label="Portfolio summary metrics">
+    <div class="kpi-card">
+      <span class="kpi-label">Total Projects</span>
+      <span class="kpi-value">{{ summary.totalProjects }}</span>
+      <span class="kpi-subtext">Managed in workspace</span>
+    </div>
+
+    <div class="kpi-card">
+      <span class="kpi-label">Active Projects</span>
+      <span class="kpi-value">{{ summary.activeProjects }}</span>
+      <span class="kpi-subtext">Non-deleted schedules</span>
+    </div>
+
+    <div class="kpi-card">
+      <span class="kpi-label">Overall Planned Progress</span>
+      <span class="kpi-value">{{ summary.overallPlannedProgress | percentDisplay }}</span>
+      <mat-progress-bar
+        mode="determinate"
+        [value]="clampPercent(summary.overallPlannedProgress)"
+      ></mat-progress-bar>
+      <span class="kpi-subtext">Working-day mean across active projects</span>
+    </div>
+
+    <div class="kpi-card">
+      <span class="kpi-label">Overall Actual Progress</span>
+      <span class="kpi-value">{{ summary.overallActualProgress | percentDisplay }}</span>
+      <mat-progress-bar
+        mode="determinate"
+        color="accent"
+        [value]="clampPercent(summary.overallActualProgress)"
+      ></mat-progress-bar>
+      <span class="kpi-subtext">
+        Portfolio variance:
+        <strong [ngClass]="varianceClass(summary.overallVariance)">
+          {{ summary.overallVariance | percentDisplay:true }}
+        </strong>
+      </span>
+    </div>
+
+    <div class="kpi-card">
+      <span class="kpi-label">Projects Behind Schedule</span>
+      <span class="kpi-value text-behind">{{ summary.projectsBehindSchedule }}</span>
+      <span class="kpi-subtext">Negative variance outside tolerance</span>
+    </div>
+
+    <div class="kpi-card">
+      <span class="kpi-label">Projects Ahead of Schedule</span>
+      <span class="kpi-value text-ahead">{{ summary.projectsAheadOfSchedule }}</span>
+      <span class="kpi-subtext">{{ summary.projectsOnTrack }} currently on track</span>
+    </div>
+  </section>
+
+  <!-- Portfolio Comparison Chart -->
+  <section class="enterprise-card chart-panel" *ngIf="projects.length > 0">
+    <div class="section-header">
+      <div>
+        <h2>Portfolio Planned vs. Actual Comparison</h2>
+        <p class="panel-subtitle">Real-time progress snapshot retrieved from MongoDB</p>
+      </div>
+      <div class="chart-legend">
+        <span class="legend-item"><span class="swatch planned"></span>Planned</span>
+        <span class="swatch-group">
+          <span class="legend-item"><span class="swatch ahead"></span>Ahead</span>
+          <span class="legend-item"><span class="swatch ontrack"></span>On Track</span>
+          <span class="legend-item"><span class="swatch behind"></span>Behind</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="portfolio-bars">
+      <div
+        class="portfolio-bar-item"
+        *ngFor="let item of projects"
+        (click)="openProject(item.project.projectId)"
+        role="button"
+        tabindex="0"
+        (keydown.enter)="openProject(item.project.projectId)"
+      >
+        <div class="bar-item-header">
+          <span class="bar-project-name">{{ item.project.projectName }}</span>
+          <span class="bar-variance mono-num" [ngClass]="varianceClass(item.progress.progressVariance)">
+            {{ item.progress.progressVariance | percentDisplay:true }}
+          </span>
+        </div>
+        <app-progress-comparison-bar
+          [planned]="item.progress.plannedProgress"
+          [actual]="item.progress.actualProgress"
+          [indicator]="item.progress.scheduleIndicator"
+        ></app-progress-comparison-bar>
+      </div>
+    </div>
+  </section>
+
+  <!-- Project Directory Table -->
+  <section class="enterprise-card directory-panel">
+    <div class="directory-toolbar">
+      <div>
+        <h2>Projects Directory</h2>
+        <p class="panel-subtitle">Select any project to inspect hierarchy progress, update leaf tasks, or configure its working calendar</p>
+      </div>
+
+      <mat-form-field appearance="outline" class="search-field" subscriptSizing="dynamic">
+        <mat-icon matPrefix>search</mat-icon>
+        <input
+          matInput
+          [formControl]="searchControl"
+          placeholder="Search projects by name or description..."
+        />
+        <button
+          mat-icon-button
+          matSuffix
+          type="button"
+          *ngIf="searchControl.value"
+          (click)="clearSearch()"
+          aria-label="Clear search"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+      </mat-form-field>
+    </div>
+
+    <mat-progress-bar mode="indeterminate" *ngIf="loading"></mat-progress-bar>
+
+    <div class="table-scroll" *ngIf="projects.length > 0">
+      <table mat-table [dataSource]="projects" class="projects-table">
+        <!-- Project Name & Description -->
+        <ng-container matColumnDef="projectName">
+          <th mat-header-cell *matHeaderCellDef>Project</th>
+          <td mat-cell *matCellDef="let item">
+            <div class="project-cell">
+              <div class="project-title-row">
+                <a class="project-link" [routerLink]="['/projects', item.project.projectId]">
+                  {{ item.project.projectName }}
+                </a>
+                <span class="tz-pill">{{ item.project.timezone }}</span>
+              </div>
+              <div class="project-desc">
+                {{ item.project.description || 'No description provided' }}
+              </div>
+              <div class="task-meta">
+                {{ item.progress.leafTaskCount }} leaf tasks ({{ item.progress.completedLeafTaskCount }} completed)
+              </div>
+            </div>
+          </td>
+        </ng-container>
+
+        <!-- Start & End Dates -->
+        <ng-container matColumnDef="dates">
+          <th mat-header-cell *matHeaderCellDef>Schedule Window</th>
+          <td mat-cell *matCellDef="let item">
+            <div class="date-stack mono-num">
+              <span><strong>Start:</strong> {{ item.project.startDate || 'Not set' }}</span>
+              <span><strong>End:</strong> {{ item.project.endDate || 'Not set' }}</span>
+            </div>
+          </td>
+        </ng-container>
+
+        <!-- Planned vs Actual Progress -->
+        <ng-container matColumnDef="progress">
+          <th mat-header-cell *matHeaderCellDef>Planned vs. Actual</th>
+          <td mat-cell *matCellDef="let item" class="progress-cell">
+            <app-progress-comparison-bar
+              [planned]="item.progress.plannedProgress"
+              [actual]="item.progress.actualProgress"
+              [indicator]="item.progress.scheduleIndicator"
+              [compact]="true"
+            ></app-progress-comparison-bar>
+          </td>
+        </ng-container>
+
+        <!-- Variance -->
+        <ng-container matColumnDef="variance">
+          <th mat-header-cell *matHeaderCellDef>Variance</th>
+          <td mat-cell *matCellDef="let item">
+            <span class="variance-value mono-num" [ngClass]="varianceClass(item.progress.progressVariance)">
+              {{ item.progress.progressVariance | percentDisplay:true }}
+            </span>
+          </td>
+        </ng-container>
+
+        <!-- Schedule Indicator -->
+        <ng-container matColumnDef="indicator">
+          <th mat-header-cell *matHeaderCellDef>Schedule Status</th>
+          <td mat-cell *matCellDef="let item">
+            <app-schedule-badge [indicator]="item.progress.scheduleIndicator"></app-schedule-badge>
+          </td>
+        </ng-container>
+
+        <!-- Actions -->
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef class="actions-header">Actions</th>
+          <td mat-cell *matCellDef="let item" class="actions-cell">
+            <button
+              mat-stroked-button
+              color="primary"
+              type="button"
+              (click)="openProject(item.project.projectId)"
+            >
+              Open
+            </button>
+            <button
+              mat-icon-button
+              type="button"
+              matTooltip="Edit project"
+              (click)="openEditDialog(item.project, $event)"
+              aria-label="Edit project"
+            >
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button
+              mat-icon-button
+              color="warn"
+              type="button"
+              matTooltip="Delete project"
+              (click)="confirmDeleteProject(item.project, $event)"
+              aria-label="Delete project"
+            >
+              <mat-icon>delete_outline</mat-icon>
+            </button>
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr
+          mat-row
+          *matRowDef="let row; columns: displayedColumns"
+          class="project-row"
+          (click)="openProject(row.project.projectId)"
+        ></tr>
+      </table>
+    </div>
+
+    <div class="empty-state" *ngIf="!loading && projects.length === 0">
+      <mat-icon>folder_open</mat-icon>
+      <h3>{{ searchControl.value ? 'No matching projects found' : 'No active projects yet' }}</h3>
+      <p>
+        {{
+          searchControl.value
+            ? 'Adjust your search query or clear the filter to view all projects.'
+            : 'Create your first project to define phases, task groups, leaf tasks, and working calendars.'
+        }}
+      </p>
+      <button
+        mat-flat-button
+        color="primary"
+        type="button"
+        *ngIf="!searchControl.value"
+        (click)="openCreateDialog()"
+      >
+        <mat-icon>add</mat-icon>
+        Create Your First Project
+      </button>
+      <button
+        mat-stroked-button
+        type="button"
+        *ngIf="searchControl.value"
+        (click)="clearSearch()"
+      >
+        Clear Search
+      </button>
+    </div>
+  </section>
+</div>

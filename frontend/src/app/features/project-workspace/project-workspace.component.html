@@ -1,0 +1,184 @@
+<div class="app-container">
+  <div class="breadcrumb-row">
+    <a mat-button routerLink="/" class="back-link">
+      <mat-icon>arrow_back</mat-icon>
+      All Projects
+    </a>
+  </div>
+
+  <div class="error-banner" *ngIf="errorMessage">
+    <div>
+      <strong>Error loading project:</strong> {{ errorMessage }}
+    </div>
+    <button mat-stroked-button color="warn" (click)="loadProjectData()">Retry</button>
+  </div>
+
+  <mat-progress-bar mode="indeterminate" *ngIf="loading"></mat-progress-bar>
+
+  <ng-container *ngIf="progress">
+    <!-- Project Header -->
+    <header class="enterprise-card project-header">
+      <div class="header-main">
+        <div class="title-meta">
+          <div class="title-line">
+            <h1>{{ progress.projectName }}</h1>
+            <app-schedule-badge [indicator]="progress.scheduleIndicator"></app-schedule-badge>
+          </div>
+          <p class="project-description">
+            {{ progress.description || 'No project description provided.' }}
+          </p>
+          <div class="meta-pills">
+            <span class="meta-pill">
+              <mat-icon>schedule</mat-icon>
+              Timezone: {{ progress.timezone }}
+            </span>
+            <span class="meta-pill mono-num"
+      title="Automatically calculated from child tasks">
+  <mat-icon>date_range</mat-icon>
+  Calculated Window:
+  {{ progress.startDate || 'Not Scheduled' }}
+  &rarr;
+  {{ progress.endDate || 'Not Scheduled' }}
+</span>
+            <span class="meta-pill mono-num">
+              <mat-icon>today</mat-icon>
+              As-Of Date: {{ progress.calculationDate }}
+            </span>
+            <span class="meta-pill">
+              <mat-icon>event_available</mat-icon>
+              {{ progress.calendarSummary.workingDaysOfWeek.length }} working days/week &bull;
+              {{ progress.calendarSummary.holidaysCount }} holidays
+            </span>
+          </div>
+        </div>
+
+        <div class="header-controls">
+          <mat-form-field appearance="outline" class="asof-field" subscriptSizing="dynamic">
+            <mat-label>Evaluate As Of Date</mat-label>
+            <input matInput [matDatepicker]="asOfPicker" [formControl]="asOfDateControl" />
+            <mat-datepicker-toggle matIconSuffix [for]="asOfPicker"></mat-datepicker-toggle>
+            <mat-datepicker #asOfPicker></mat-datepicker>
+          </mat-form-field>
+
+          <button
+            mat-stroked-button
+            type="button"
+            *ngIf="asOfDateControl.value"
+            (click)="resetAsOfDate()"
+          >
+            Reset to Today
+          </button>
+
+          <button mat-stroked-button type="button" (click)="openEditProject()">
+            <mat-icon>edit</mat-icon>
+            Edit Project
+          </button>
+
+          <button mat-icon-button color="warn" type="button" (click)="confirmDeleteProject()" aria-label="Delete project">
+            <mat-icon>delete_outline</mat-icon>
+          </button>
+        </div>
+      </div>
+
+      <div class="info-banner historical-banner" *ngIf="progress.isHistoricalAsOfDate && progress.actualProgressDataLimitation">
+        <mat-icon>history</mat-icon>
+        <div>
+          <strong>Historical As-Of Date Notice:</strong>
+          {{ progress.actualProgressDataLimitation }}
+        </div>
+      </div>
+    </header>
+
+    <!-- Project KPIs -->
+    <section class="kpi-grid project-kpis" aria-label="Project progress summary">
+      <div class="kpi-card">
+        <span class="kpi-label">Planned Progress</span>
+        <span class="kpi-value">{{ progress.plannedProgress | percentDisplay }}</span>
+        <span class="kpi-subtext">Duration-based working-day target</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Actual Progress</span>
+        <span class="kpi-value">{{ progress.actualProgress | percentDisplay }}</span>
+        <span class="kpi-subtext">Bottom-up equal-child aggregation</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Progress Variance</span>
+        <span class="kpi-value mono-num" [ngClass]="varianceClass(progress.progressVariance)">
+          {{ progress.progressVariance | percentDisplay:true }}
+        </span>
+        <span class="kpi-subtext">Actual minus Planned progress</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Total Tasks</span>
+        <span class="kpi-value">{{ progress.totalTaskCount }}</span>
+        <span class="kpi-subtext">{{ progress.leafTaskCount }} leaf work items</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Completed Leaf Tasks</span>
+        <span class="kpi-value text-ahead">{{ progress.completedLeafTaskCount }}</span>
+        <span class="kpi-subtext">Out of {{ progress.leafTaskCount }} leaf tasks</span>
+      </div>
+
+      <div class="kpi-card">
+        <span class="kpi-label">Behind-Schedule Leaf Tasks</span>
+        <span class="kpi-value text-behind">{{ progress.behindScheduleLeafTaskCount }}</span>
+        <span class="kpi-subtext">{{ progress.aheadOfScheduleLeafTaskCount }} ahead &bull; {{ progress.onTrackLeafTaskCount }} on track</span>
+      </div>
+    </section>
+
+    <section class="enterprise-card overall-bar-card">
+      <app-progress-comparison-bar
+        [planned]="progress.plannedProgress"
+        [actual]="progress.actualProgress"
+        [indicator]="progress.scheduleIndicator"
+      ></app-progress-comparison-bar>
+    </section>
+
+    <!-- Main Workspace Tabs -->
+    <mat-tab-group
+      class="workspace-tabs"
+      [selectedIndex]="selectedTabIndex"
+      (selectedIndexChange)="onTabChanged($event)"
+      animationDuration="150ms"
+    >
+      <mat-tab label="Hierarchy & Task Details">
+        <div class="master-detail-layout">
+          <div class="hierarchy-col">
+            <app-hierarchy-tree
+              [nodes]="progress.hierarchy || []"
+              [selectedTaskId]="selectedTask?.taskId || null"
+              (taskSelected)="onTaskSelected($event)"
+              (addTask)="openAddTaskDialog($event)"
+              (editTask)="openEditTaskDialog($event)"
+              (deleteTask)="confirmDeleteTask($event)"
+            ></app-hierarchy-tree>
+          </div>
+
+          <div class="detail-col">
+            <app-task-detail-panel
+              [task]="selectedTask"
+              [saving]="savingTaskProgress"
+              (saveProgress)="onSaveLeafProgress($event)"
+            ></app-task-detail-panel>
+          </div>
+        </div>
+      </mat-tab>
+
+      <mat-tab label="Phase Analytics & Methodology">
+        <app-phase-chart [progress]="progress"></app-phase-chart>
+      </mat-tab>
+
+      <mat-tab label="Working Calendar">
+        <app-project-calendar
+          [calendar]="calendar"
+          [saving]="savingCalendar"
+          (saveCalendar)="onSaveCalendar($event)"
+        ></app-project-calendar>
+      </mat-tab>
+    </mat-tab-group>
+  </ng-container>
+</div>
