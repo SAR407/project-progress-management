@@ -1,4 +1,5 @@
 import { AbstractControl, ValidationErrors, ValidatorFn } from '@angular/forms';
+import { PercentageValidationMode } from '../models/progress.model';
 import { dateToCivilString } from '../utils/date.util';
 
 export function nonWhitespaceValidator(): ValidatorFn {
@@ -37,6 +38,23 @@ export function percentageRangeValidator(): ValidatorFn {
     }
     const num = typeof raw === 'number' ? raw : Number(raw);
     if (!Number.isFinite(num) || num < 0 || num > 100) {
+      return { percentageRange: true };
+    }
+    return null;
+  };
+}
+
+export function manualPercentageValidator(mode: PercentageValidationMode): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const raw = control.value;
+    if (raw === null || raw === undefined || raw === '') {
+      return null;
+    }
+    const num = typeof raw === 'number' ? raw : Number(raw);
+    if (!Number.isFinite(num) || num < 0) {
+      return { invalidManualPercentage: true };
+    }
+    if (mode !== 'FLEXIBLE' && num > 100) {
       return { percentageRange: true };
     }
     return null;

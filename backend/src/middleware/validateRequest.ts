@@ -1,6 +1,8 @@
 import {
+  CalculationMethod,
   CreateProjectInput,
   CreateTaskInput,
+  PercentageValidationMode,
   TaskStatus,
   TaskType,
   UpdateCalendarInput,
@@ -9,6 +11,17 @@ import {
   UpdateTaskInput
 } from '../types/domain';
 import { ValidationError } from '../utils/errors';
+
+const VALID_CALCULATION_METHODS: ReadonlySet<string> = new Set([
+  'DURATION_BASED',
+  'MILESTONE_BASED'
+]);
+
+const VALID_VALIDATION_MODES: ReadonlySet<string> = new Set([
+  'STRICT',
+  'NORMALIZATION',
+  'FLEXIBLE'
+]);
 
 function assertObjectBody(body: unknown): Record<string, unknown> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
@@ -59,6 +72,36 @@ function assertOptionalNullableNumber(
   return val;
 }
 
+function assertOptionalCalculationMethod(
+  obj: Record<string, unknown>
+): CalculationMethod | undefined {
+  const val = obj.calculationMethod;
+  if (val === undefined) {
+    return undefined;
+  }
+  if (typeof val !== 'string' || !VALID_CALCULATION_METHODS.has(val)) {
+    throw new ValidationError(
+      `Invalid calculationMethod "${String(val)}". Must be DURATION_BASED or MILESTONE_BASED.`
+    );
+  }
+  return val as CalculationMethod;
+}
+
+function assertOptionalValidationMode(
+  obj: Record<string, unknown>
+): PercentageValidationMode | undefined {
+  const val = obj.percentageValidationMode;
+  if (val === undefined) {
+    return undefined;
+  }
+  if (typeof val !== 'string' || !VALID_VALIDATION_MODES.has(val)) {
+    throw new ValidationError(
+      `Invalid percentageValidationMode "${String(val)}". Must be STRICT, NORMALIZATION, or FLEXIBLE.`
+    );
+  }
+  return val as PercentageValidationMode;
+}
+
 export function parseCreateProjectBody(body: unknown): CreateProjectInput {
   const obj = assertObjectBody(body);
   if (typeof obj.projectName !== 'string' || !obj.projectName.trim()) {
@@ -69,6 +112,8 @@ export function parseCreateProjectBody(body: unknown): CreateProjectInput {
     projectName: obj.projectName,
     description: assertOptionalString(obj, 'description'),
     timezone: assertOptionalString(obj, 'timezone'),
+    calculationMethod: assertOptionalCalculationMethod(obj),
+    percentageValidationMode: assertOptionalValidationMode(obj),
     startDate: assertOptionalNullableString(obj, 'startDate'),
     endDate: assertOptionalNullableString(obj, 'endDate')
   };
@@ -89,6 +134,12 @@ export function parseUpdateProjectBody(body: unknown): UpdateProjectInput {
   }
   if (obj.timezone !== undefined) {
     result.timezone = assertOptionalString(obj, 'timezone');
+  }
+  if (obj.calculationMethod !== undefined) {
+    result.calculationMethod = assertOptionalCalculationMethod(obj);
+  }
+  if (obj.percentageValidationMode !== undefined) {
+    result.percentageValidationMode = assertOptionalValidationMode(obj);
   }
   if (obj.startDate !== undefined) {
     result.startDate = assertOptionalNullableString(obj, 'startDate');
@@ -120,7 +171,8 @@ export function parseCreateTaskBody(body: unknown): CreateTaskInput {
     startDate: assertOptionalNullableString(obj, 'startDate'),
     endDate: assertOptionalNullableString(obj, 'endDate'),
     status: assertOptionalString(obj, 'status') as TaskStatus | undefined,
-    activePercentage: assertOptionalNullableNumber(obj, 'activePercentage')
+    activePercentage: assertOptionalNullableNumber(obj, 'activePercentage'),
+    manualPercentage: assertOptionalNullableNumber(obj, 'manualPercentage')
   };
 }
 
@@ -151,6 +203,9 @@ export function parseUpdateTaskBody(body: unknown): UpdateTaskInput {
   }
   if (obj.activePercentage !== undefined) {
     result.activePercentage = assertOptionalNullableNumber(obj, 'activePercentage');
+  }
+  if (obj.manualPercentage !== undefined) {
+    result.manualPercentage = assertOptionalNullableNumber(obj, 'manualPercentage');
   }
 
   if (Object.keys(result).length === 0) {

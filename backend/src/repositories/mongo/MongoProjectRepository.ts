@@ -1,6 +1,8 @@
 import { ProjectModel } from '../../models/Project.model';
 import {
+  CalculationMethod,
   CreateProjectInput,
+  PercentageValidationMode,
   ProjectDTO,
   UpdateProjectInput
 } from '../../types/domain';
@@ -8,13 +10,17 @@ import { civilDateToUtcDate, utcDateToCivilDate } from '../../utils/dateCalendar
 import { IProjectRepository } from '../interfaces';
 
 const PROJECT_PROJECTION =
-  '-_id projectId projectName description timezone startDate endDate isDeleted createdAt updatedAt';
+  '-_id projectId projectName description timezone calculationMethod percentageValidationMode isAllocationFinalized allocationFinalizedAt startDate endDate isDeleted createdAt updatedAt';
 
 interface LeanProjectRecord {
   projectId: string;
   projectName: string;
   description: string;
   timezone: string;
+  calculationMethod?: CalculationMethod;
+  percentageValidationMode?: PercentageValidationMode;
+  isAllocationFinalized?: boolean;
+  allocationFinalizedAt?: Date | null;
   startDate: Date | null;
   endDate: Date | null;
   isDeleted: boolean;
@@ -28,6 +34,12 @@ function mapProject(doc: LeanProjectRecord): ProjectDTO {
     projectName: doc.projectName,
     description: doc.description || '',
     timezone: doc.timezone,
+    calculationMethod: doc.calculationMethod ?? 'DURATION_BASED',
+    percentageValidationMode: doc.percentageValidationMode ?? 'STRICT',
+    isAllocationFinalized: doc.isAllocationFinalized ?? false,
+    allocationFinalizedAt: doc.allocationFinalizedAt
+      ? doc.allocationFinalizedAt.toISOString()
+      : null,
     startDate: utcDateToCivilDate(doc.startDate),
     endDate: utcDateToCivilDate(doc.endDate),
     isDeleted: doc.isDeleted,
@@ -75,6 +87,10 @@ export class MongoProjectRepository implements IProjectRepository {
       projectName: input.projectName.trim(),
       description: input.description?.trim() ?? '',
       timezone: input.timezone ?? 'UTC',
+      calculationMethod: input.calculationMethod ?? 'DURATION_BASED',
+      percentageValidationMode: input.percentageValidationMode ?? 'STRICT',
+      isAllocationFinalized: false,
+      allocationFinalizedAt: null,
       startDate: input.startDate ? civilDateToUtcDate(input.startDate) : null,
       endDate: input.endDate ? civilDateToUtcDate(input.endDate) : null,
       isDeleted: false
@@ -93,6 +109,17 @@ export class MongoProjectRepository implements IProjectRepository {
     }
     if (input.timezone !== undefined) {
       updatePayload.timezone = input.timezone;
+    }
+    if (input.percentageValidationMode !== undefined) {
+      updatePayload.percentageValidationMode = input.percentageValidationMode;
+    }
+    if (input.isAllocationFinalized !== undefined) {
+      updatePayload.isAllocationFinalized = input.isAllocationFinalized;
+    }
+    if (input.allocationFinalizedAt !== undefined) {
+      updatePayload.allocationFinalizedAt = input.allocationFinalizedAt
+        ? new Date(input.allocationFinalizedAt)
+        : null;
     }
     if (input.startDate !== undefined) {
       updatePayload.startDate = input.startDate ? civilDateToUtcDate(input.startDate) : null;

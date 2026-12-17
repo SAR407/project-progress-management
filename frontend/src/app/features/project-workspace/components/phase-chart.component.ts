@@ -1,7 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { Component, Input } from '@angular/core';
+import { MatIconModule } from '@angular/material/icon';
 import { ProjectProgressResponse, TaskProgressNode } from '../../../models/progress.model';
 import { PercentDisplayPipe } from '../../../pipes/percent-display.pipe';
+import { PercentageSourceLabelPipe } from '../../../pipes/schedule-label.pipe';
 import { ProgressComparisonBarComponent } from '../../../shared/components/progress-comparison-bar.component';
 import { ScheduleBadgeComponent } from '../../../shared/components/schedule-badge.component';
 
@@ -10,7 +12,9 @@ import { ScheduleBadgeComponent } from '../../../shared/components/schedule-badg
   standalone: true,
   imports: [
     CommonModule,
+    MatIconModule,
     PercentDisplayPipe,
+    PercentageSourceLabelPipe,
     ProgressComparisonBarComponent,
     ScheduleBadgeComponent
   ],
@@ -19,8 +23,20 @@ import { ScheduleBadgeComponent } from '../../../shared/components/schedule-badg
       <section class="enterprise-card analytics-card">
         <div class="card-head">
           <div>
-            <h3>Top-Level Breakdown (Planned vs. Actual)</h3>
-            <p class="subtitle">Aggregated bottom-up from immediate child work packages</p>
+            <h3>
+              {{
+                isMilestone
+                  ? 'Phase-Wise Milestone Allocation & Contribution'
+                  : 'Top-Level Breakdown (Planned vs. Actual)'
+              }}
+            </h3>
+            <p class="subtitle">
+              {{
+                isMilestone
+                  ? 'Contribution bars are scaled against each phase’s effective project allocation'
+                  : 'Aggregated bottom-up from immediate child work packages'
+              }}
+            </p>
           </div>
         </div>
 
@@ -31,18 +47,36 @@ import { ScheduleBadgeComponent } from '../../../shared/components/schedule-badg
                 <span class="phase-title">{{ node.taskName }}</span>
                 <span class="phase-sub">
                   {{ node.childCount }} child {{ node.childCount === 1 ? 'item' : 'items' }}
+                  <ng-container *ngIf="isMilestone">
+                    &bull; {{ node.effectivePercentage | percentDisplay }} ({{ node.percentageSource | percentageSourceLabel }})
+                  </ng-container>
                 </span>
               </div>
               <div class="phase-right">
-                <span class="mono-num variance-text" [ngClass]="varianceClass(node.progressVariance)">
-                  {{ node.progressVariance | percentDisplay:true }}
+                <span
+                  class="mono-num variance-text"
+                  [ngClass]="varianceClass(isMilestone ? node.contributionVariance : node.progressVariance)"
+                >
+                  {{ (isMilestone ? node.contributionVariance : node.progressVariance) | percentDisplay:true }}
                 </span>
                 <app-schedule-badge [indicator]="node.scheduleIndicator"></app-schedule-badge>
               </div>
             </div>
+
             <app-progress-comparison-bar
+              *ngIf="!isMilestone"
               [planned]="node.plannedProgress"
               [actual]="node.actualProgress"
+              [indicator]="node.scheduleIndicator"
+            ></app-progress-comparison-bar>
+
+            <app-progress-comparison-bar
+              *ngIf="isMilestone"
+              [planned]="node.plannedContribution"
+              [actual]="node.actualContribution"
+              [maxScale]="node.effectivePercentage && node.effectivePercentage > 0 ? node.effectivePercentage : 100"
+              plannedLabel="Planned Project Contribution"
+              actualLabel="Actual Project Contribution"
               [indicator]="node.scheduleIndicator"
             ></app-progress-comparison-bar>
           </div>
@@ -50,7 +84,7 @@ import { ScheduleBadgeComponent } from '../../../shared/components/schedule-badg
 
         <ng-template #emptyHierarchy>
           <div class="empty-inline">
-            Add phases and leaf tasks in the Hierarchy tab to visualize phase-level planned vs. actual progress.
+            Add phases and leaf tasks in the Hierarchy tab to visualize phase-level progress.
           </div>
         </ng-template>
       </section>
@@ -58,12 +92,38 @@ import { ScheduleBadgeComponent } from '../../../shared/components/schedule-badg
       <section class="enterprise-card analytics-card">
         <h3>Calculation Methodology & Rules</h3>
         <div class="method-list" *ngIf="progress">
+          <div class="method-item" *ngIf="isMilestone && progress.allocationSummary as alloc">
+            <span class="method-label">Milestone Allocation Summary</span>
+            <p>
+              Allocated: <strong>{{ alloc.allocatedPercentage | percentDisplay }}</strong> /
+              {{ alloc.totalAllocation }}%
+              <span *ngIf="alloc.unallocatedPercentage > 0">
+                &bull; Unallocated: <strong>{{ alloc.unallocatedPercentage | percentDisplay }}</strong>
+              </span>
+              <span *ngIf="alloc.excessAllocation > 0" class="text-behind">
+                &bull; Excess: <strong>{{ alloc.excessAllocation | percentDisplay }}</strong>
+              </span>
+            </p>
+            <p>
+              Manual vs. Automatic leaves/nodes:
+              <strong>{{ manualCount }}</strong> Manual,
+              <strong>{{ autoCount }}</strong> Automatic,
+              <strong>{{ normalizedCount }}</strong> Normalized.
+            </p>
+            <div class="warning-list" *ngIf="alloc.warnings.length > 0 || alloc.errors.length > 0">
+              <div class="warn-chip" *ngFor="let err of alloc.errors">{{ err }}</div>
+              <div class="warn-chip" *ngFor="let warn of alloc.warnings">{{ warn }}</div>
+            </div>
+          </div>
+
           <div class="method-item">
             <span class="method-label">Planned Progress</span>
             <p>{{ progress.calculationMethod.plannedFormula }}</p>
           </div>
           <div class="method-item">
-            <span class="method-label">Parent Aggregation (Post-Order DFS)</span>
+            <span class="method-label">
+              {{ isMilestone ? 'Parent Aggregation (Post-Order DFS SUM)' : 'Parent Aggregation (Post-Order DFS Mean)' }}
+            </span>
             <p>{{ progress.calculationMethod.aggregationMethod }}</p>
             <p class="limitation-note">{{ progress.calculationMethod.aggregationLimitation }}</p>
           </div>
@@ -172,6 +232,20 @@ import { ScheduleBadgeComponent } from '../../../shared/components/schedule-badg
       color: var(--text-muted) !important;
       font-size: 12px !important;
     }
+    .warning-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .warn-chip {
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      color: #9a3412;
+    }
     .fallback-chips {
       display: flex;
       flex-wrap: wrap;
@@ -199,8 +273,24 @@ import { ScheduleBadgeComponent } from '../../../shared/components/schedule-badg
 export class PhaseChartComponent {
   @Input() progress: ProjectProgressResponse | null = null;
 
+  get isMilestone(): boolean {
+    return this.progress?.calculationMethodType === 'MILESTONE_BASED';
+  }
+
   get rootNodes(): TaskProgressNode[] {
     return this.progress?.hierarchy || [];
+  }
+
+  get manualCount(): number {
+    return this.countBySource('MANUAL');
+  }
+
+  get autoCount(): number {
+    return this.countBySource('AUTO');
+  }
+
+  get normalizedCount(): number {
+    return this.countBySource('NORMALIZED');
   }
 
   get statusFallbackEntries(): Array<{ status: string; value: number }> {
@@ -222,5 +312,21 @@ export class PhaseChartComponent {
       return 'text-behind';
     }
     return 'text-ontrack';
+  }
+
+  private countBySource(source: TaskProgressNode['percentageSource']): number {
+    let total = 0;
+    const walk = (nodes: TaskProgressNode[]): void => {
+      for (const n of nodes) {
+        if (n.percentageSource === source) {
+          total += 1;
+        }
+        if (n.children.length > 0) {
+          walk(n.children);
+        }
+      }
+    };
+    walk(this.rootNodes);
+    return total;
   }
 }

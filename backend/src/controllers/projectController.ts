@@ -69,6 +69,22 @@ export class ProjectController {
     });
   };
 
+  finalizeAllocation = async (req: Request, res: Response): Promise<void> => {
+    const updated = await this.projectService.finalizeAllocation(req.params.projectId);
+    res.status(200).json({
+      success: true,
+      data: updated
+    });
+  };
+
+  reopenAllocation = async (req: Request, res: Response): Promise<void> => {
+    const updated = await this.projectService.reopenAllocation(req.params.projectId);
+    res.status(200).json({
+      success: true,
+      data: updated
+    });
+  };
+
   deleteProject = async (req: Request, res: Response): Promise<void> => {
     await this.projectService.deleteProject(req.params.projectId);
     res.status(200).json({

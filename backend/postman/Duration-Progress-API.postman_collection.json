@@ -35,9 +35,23 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"projectName\": \"Infrastructure Upgrade\",\n  \"description\": \"Core network and compute modernization\",\n  \"timezone\": \"America/New_York\",\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2027-02-28\"\n}"
+              "raw": "{\n  \"projectName\": \"Infrastructure Upgrade\",\n  \"description\": \"Core network and compute modernization\",\n  \"timezone\": \"America/New_York\",\n  \"calculationMethod\": \"MILESTONE_BASED\",\n  \"percentageValidationMode\": \"STRICT\"\n}"
             },
             "url": "{{baseUrl}}/projects"
+          }
+        },
+        {
+          "name": "Finalize Milestone Allocation",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/projects/{{projectId}}/allocation/finalize"
+          }
+        },
+        {
+          "name": "Reopen Milestone Allocation",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/projects/{{projectId}}/allocation/reopen"
           }
         },
         {

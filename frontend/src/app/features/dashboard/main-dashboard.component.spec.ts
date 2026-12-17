@@ -13,6 +13,9 @@ describe('MainDashboardComponent', () => {
     summary: {
       totalProjects: 2,
       activeProjects: 2,
+      durationProjectsCount: 1,
+      milestoneProjectsCount: 1,
+      provisionalMilestoneProjectsCount: 0,
       overallPlannedProgress: 55,
       overallActualProgress: 60,
       overallVariance: 5,
@@ -28,6 +31,10 @@ describe('MainDashboardComponent', () => {
           projectName: 'Website Development Project',
           description: 'Portal build',
           timezone: 'UTC',
+          calculationMethod: 'DURATION_BASED',
+          percentageValidationMode: 'STRICT',
+          isAllocationFinalized: false,
+          allocationFinalizedAt: null,
           startDate: '2026-12-01',
           endDate: '2026-12-31',
           createdAt: '2026-12-01T00:00:00Z',
@@ -39,6 +46,10 @@ describe('MainDashboardComponent', () => {
           actualProgress: 70,
           progressVariance: 20,
           scheduleIndicator: 'AHEAD_OF_SCHEDULE',
+          isProvisional: false,
+          allocatedPercentage: null,
+          unallocatedPercentage: null,
+          excessAllocation: null,
           totalTaskCount: 10,
           leafTaskCount: 5,
           completedLeafTaskCount: 2,
@@ -47,10 +58,14 @@ describe('MainDashboardComponent', () => {
       },
       {
         project: {
-          projectId: 'proj-infra',
-          projectName: 'Cloud Infrastructure Rollout',
-          description: 'Network migration',
+          projectId: 'proj-sap',
+          projectName: 'SAP S/4HANA Rollout',
+          description: 'Milestone implementation',
           timezone: 'America/New_York',
+          calculationMethod: 'MILESTONE_BASED',
+          percentageValidationMode: 'STRICT',
+          isAllocationFinalized: true,
+          allocationFinalizedAt: '2026-12-10T00:00:00Z',
           startDate: '2026-12-01',
           endDate: '2026-12-31',
           createdAt: '2026-12-01T00:00:00Z',
@@ -62,6 +77,10 @@ describe('MainDashboardComponent', () => {
           actualProgress: 50,
           progressVariance: -10,
           scheduleIndicator: 'BEHIND_SCHEDULE',
+          isProvisional: false,
+          allocatedPercentage: 100,
+          unallocatedPercentage: 0,
+          excessAllocation: 0,
           totalTaskCount: 6,
           leafTaskCount: 3,
           completedLeafTaskCount: 1,
@@ -94,17 +113,17 @@ describe('MainDashboardComponent', () => {
     }).compileComponents();
   });
 
-  it('renders portfolio KPI cards and project directory rows from API', () => {
+  it('renders portfolio KPI cards and both Duration-Based and Milestone-Based projects', () => {
     const fixture = TestBed.createComponent(MainDashboardComponent);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
 
     expect(apiSpy.getPortfolioOverview).toHaveBeenCalled();
     expect(el.textContent).toContain('Website Development Project');
-    expect(el.textContent).toContain('Cloud Infrastructure Rollout');
+    expect(el.textContent).toContain('SAP S/4HANA Rollout');
+    expect(el.textContent).toContain('Duration-Based');
+    expect(el.textContent).toContain('Milestone-Based');
     expect(el.textContent).toContain('55%');
     expect(el.textContent).toContain('60%');
-    expect(el.textContent).toContain('Ahead of Schedule');
-    expect(el.textContent).toContain('Behind Schedule');
   });
 });

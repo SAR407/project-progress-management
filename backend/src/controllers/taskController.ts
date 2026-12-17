@@ -75,7 +75,8 @@ export class TaskController {
           plannedProgress: projectProgress.plannedProgress,
           actualProgress: projectProgress.actualProgress,
           progressVariance: projectProgress.progressVariance,
-          scheduleIndicator: projectProgress.scheduleIndicator
+          scheduleIndicator: projectProgress.scheduleIndicator,
+          isProvisional: projectProgress.isProvisional
         }
       }
     });

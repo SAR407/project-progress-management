@@ -19,6 +19,10 @@ import {
   ProjectSummaryItem
 } from '../../models/progress.model';
 import { PercentDisplayPipe } from '../../pipes/percent-display.pipe';
+import {
+  CalculationMethodLabelPipe,
+  ValidationModeLabelPipe
+} from '../../pipes/schedule-label.pipe';
 import { ApiService } from '../../services/api.service';
 import { NotificationService } from '../../services/notification.service';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog.component';
@@ -43,6 +47,8 @@ import { ScheduleBadgeComponent } from '../../shared/components/schedule-badge.c
     MatTableModule,
     MatTooltipModule,
     PercentDisplayPipe,
+    CalculationMethodLabelPipe,
+    ValidationModeLabelPipe,
     ProgressComparisonBarComponent,
     ScheduleBadgeComponent
   ],
@@ -53,6 +59,7 @@ export class MainDashboardComponent implements OnInit, OnDestroy {
   readonly searchControl = new FormControl('', { nonNullable: true });
   readonly displayedColumns: string[] = [
     'projectName',
+    'methodology',
     'dates',
     'progress',
     'variance',
@@ -63,6 +70,9 @@ export class MainDashboardComponent implements OnInit, OnDestroy {
   summary: PortfolioSummary = {
     totalProjects: 0,
     activeProjects: 0,
+    durationProjectsCount: 0,
+    milestoneProjectsCount: 0,
+    provisionalMilestoneProjectsCount: 0,
     overallPlannedProgress: null,
     overallActualProgress: null,
     overallVariance: null,

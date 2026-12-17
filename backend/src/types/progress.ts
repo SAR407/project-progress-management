@@ -1,4 +1,12 @@
-import { ScheduleIndicator, TaskStatus, TaskType } from './domain';
+import {
+  AllocationStatus,
+  CalculationMethod,
+  PercentageSource,
+  PercentageValidationMode,
+  ScheduleIndicator,
+  TaskStatus,
+  TaskType
+} from './domain';
 
 export type ActualProgressSource = 'EXPLICIT_PERCENTAGE' | 'STATUS_FALLBACK' | 'UNAVAILABLE';
 
@@ -15,22 +23,49 @@ export interface LeafWorkingDaysInfo {
   calculationStatus: PlannedCalculationStatus;
 }
 
+export interface MilestoneAllocationSummary {
+  totalAllocation: number;
+  allocatedPercentage: number;
+  unallocatedPercentage: number;
+  excessAllocation: number;
+  isValid: boolean;
+  isValidForFinalization: boolean;
+  isProvisional: boolean;
+  isFinalized: boolean;
+  finalizedAt: string | null;
+  warnings: string[];
+  errors: string[];
+}
+
 export interface TaskProgressNode {
   taskId: string;
   projectId: string;
   parentId: string | null;
+  wbsCode: string;
   taskName: string;
   taskType: TaskType;
   startDate: string | null;
   endDate: string | null;
   status: TaskStatus;
   activePercentage: number | null;
+  manualPercentage: number | null;
+  effectivePercentage: number | null;
+  percentageSource: PercentageSource;
+  allocationStatus: AllocationStatus;
+  allocationWarning: string | null;
+  localPlannedProgress: number | null;
+  localActualProgress: number | null;
+  plannedContribution: number | null;
+  actualContribution: number | null;
+  contributionVariance: number | null;
+  localVariance: number | null;
   plannedProgress: number | null;
   actualProgress: number | null;
   progressVariance: number | null;
   scheduleIndicator: ScheduleIndicator;
-  actualProgressSource: ActualProgressSource | 'AGGREGATED_MEAN';
+  actualProgressSource: ActualProgressSource | 'AGGREGATED_MEAN' | 'AGGREGATED_SUM';
   isEstimated: boolean;
+  isProvisional: boolean;
   isEmptyParent: boolean;
   childCount: number;
   calculablePlannedChildCount: number;
@@ -44,6 +79,11 @@ export interface ProjectProgressResponse {
   projectName: string;
   description: string;
   timezone: string;
+  calculationMethodType: CalculationMethod;
+  percentageValidationMode: PercentageValidationMode;
+  isAllocationFinalized: boolean;
+  allocationFinalizedAt: string | null;
+  allocationSummary: MilestoneAllocationSummary | null;
   startDate: string | null;
   endDate: string | null;
   calculationDate: string;
@@ -53,6 +93,7 @@ export interface ProjectProgressResponse {
   actualProgress: number | null;
   progressVariance: number | null;
   scheduleIndicator: ScheduleIndicator;
+  isProvisional: boolean;
   totalTaskCount: number;
   leafTaskCount: number;
   completedLeafTaskCount: number;
@@ -60,6 +101,7 @@ export interface ProjectProgressResponse {
   aheadOfScheduleLeafTaskCount: number;
   onTrackLeafTaskCount: number;
   calculationMethod: {
+    type: CalculationMethod;
     plannedFormula: string;
     aggregationMethod: string;
     aggregationLimitation: string;
@@ -80,6 +122,8 @@ export interface TaskSubtreeProgressResponse {
   projectId: string;
   projectName: string;
   timezone: string;
+  calculationMethodType: CalculationMethod;
+  percentageValidationMode: PercentageValidationMode;
   calculationDate: string;
   isHistoricalAsOfDate: boolean;
   actualProgressDataLimitation: string | null;
@@ -94,6 +138,10 @@ export interface ProjectSummaryItem {
     projectName: string;
     description: string;
     timezone: string;
+    calculationMethod: CalculationMethod;
+    percentageValidationMode: PercentageValidationMode;
+    isAllocationFinalized: boolean;
+    allocationFinalizedAt: string | null;
     startDate: string | null;
     endDate: string | null;
     createdAt: string;
@@ -105,6 +153,10 @@ export interface ProjectSummaryItem {
     actualProgress: number | null;
     progressVariance: number | null;
     scheduleIndicator: ScheduleIndicator;
+    isProvisional: boolean;
+    allocatedPercentage: number | null;
+    unallocatedPercentage: number | null;
+    excessAllocation: number | null;
     totalTaskCount: number;
     leafTaskCount: number;
     completedLeafTaskCount: number;
@@ -116,6 +168,9 @@ export interface PortfolioOverviewResponse {
   summary: {
     totalProjects: number;
     activeProjects: number;
+    durationProjectsCount: number;
+    milestoneProjectsCount: number;
+    provisionalMilestoneProjectsCount: number;
     overallPlannedProgress: number | null;
     overallActualProgress: number | null;
     overallVariance: number | null;

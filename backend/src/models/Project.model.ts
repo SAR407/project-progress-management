@@ -1,10 +1,15 @@
 import mongoose, { Document, Schema } from 'mongoose';
+import { CalculationMethod, PercentageValidationMode } from '../types/domain';
 
 export interface IProjectDocument extends Document {
   projectId: string;
   projectName: string;
   description: string;
   timezone: string;
+  calculationMethod: CalculationMethod;
+  percentageValidationMode: PercentageValidationMode;
+  isAllocationFinalized: boolean;
+  allocationFinalizedAt: Date | null;
   startDate: Date | null;
   endDate: Date | null;
   isDeleted: boolean;
@@ -38,6 +43,27 @@ const projectSchema = new Schema<IProjectDocument>(
       required: true,
       default: 'UTC',
       trim: true
+    },
+    calculationMethod: {
+      type: String,
+      required: true,
+      enum: ['DURATION_BASED', 'MILESTONE_BASED'],
+      default: 'DURATION_BASED'
+    },
+    percentageValidationMode: {
+      type: String,
+      required: true,
+      enum: ['STRICT', 'NORMALIZATION', 'FLEXIBLE'],
+      default: 'STRICT'
+    },
+    isAllocationFinalized: {
+      type: Boolean,
+      required: true,
+      default: false
+    },
+    allocationFinalizedAt: {
+      type: Date,
+      default: null
     },
     startDate: {
       type: Date,

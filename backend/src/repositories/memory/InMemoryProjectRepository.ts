@@ -47,6 +47,10 @@ export class InMemoryProjectRepository implements IProjectRepository {
       projectName: input.projectName.trim(),
       description: input.description?.trim() ?? '',
       timezone: input.timezone ?? 'UTC',
+      calculationMethod: input.calculationMethod ?? 'DURATION_BASED',
+      percentageValidationMode: input.percentageValidationMode ?? 'STRICT',
+      isAllocationFinalized: false,
+      allocationFinalizedAt: null,
       startDate: input.startDate ?? null,
       endDate: input.endDate ?? null,
       isDeleted: false,
@@ -70,6 +74,18 @@ export class InMemoryProjectRepository implements IProjectRepository {
       description:
         input.description !== undefined ? input.description.trim() : existing.description,
       timezone: input.timezone !== undefined ? input.timezone : existing.timezone,
+      percentageValidationMode:
+        input.percentageValidationMode !== undefined
+          ? input.percentageValidationMode
+          : existing.percentageValidationMode,
+      isAllocationFinalized:
+        input.isAllocationFinalized !== undefined
+          ? input.isAllocationFinalized
+          : existing.isAllocationFinalized,
+      allocationFinalizedAt:
+        input.allocationFinalizedAt !== undefined
+          ? input.allocationFinalizedAt
+          : existing.allocationFinalizedAt,
       startDate: input.startDate !== undefined ? input.startDate : existing.startDate,
       endDate: input.endDate !== undefined ? input.endDate : existing.endDate,
       updatedAt: new Date().toISOString()
