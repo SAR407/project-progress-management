@@ -118,6 +118,15 @@
         </div>
       </div>
 
+      <!-- Project Progress Attention Warning -->
+      <div class="project-attention-warning" *ngIf="progress.requiresAttention" role="status">
+        <mat-icon aria-hidden="true">warning_amber</mat-icon>
+        <div>
+          <strong>{{ progress.attentionWarning }}</strong>
+          <div>Overall project progress is more than 10 percentage points behind plan.</div>
+        </div>
+      </div>
+
       <!-- Milestone Allocation & Provisional Banners -->
       <div
         class="warning-banner"

@@ -251,6 +251,10 @@
           <th mat-header-cell *matHeaderCellDef>Schedule Status</th>
           <td mat-cell *matCellDef="let item">
             <app-schedule-badge [indicator]="item.progress.scheduleIndicator"></app-schedule-badge>
+            <div class="portfolio-attention-warning" *ngIf="item.progress.requiresAttention">
+              <mat-icon aria-hidden="true">warning_amber</mat-icon>
+              <span>{{ item.progress.attentionWarning }}</span>
+            </div>
           </td>
         </ng-container>
 

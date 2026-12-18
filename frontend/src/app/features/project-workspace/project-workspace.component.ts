@@ -1,3 +1,5 @@
+
+
 import { CommonModule } from '@angular/common';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -312,6 +314,8 @@ export class ProjectWorkspaceComponent implements OnInit, OnDestroy {
             actualProgress: null,
             progressVariance: null,
             scheduleIndicator: 'NOT_APPLICABLE',
+            requiresAttention: false,
+            attentionWarning: null,
             actualProgressSource: 'UNAVAILABLE',
             isEstimated: false,
             isProvisional: false,
