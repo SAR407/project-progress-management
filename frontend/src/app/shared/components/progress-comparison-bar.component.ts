@@ -11,27 +11,33 @@ import { PercentDisplayPipe } from '../../pipes/percent-display.pipe';
     <div class="comparison-wrapper" [class.compact]="compact">
       <div class="bar-row">
         <div class="bar-meta">
-          <span class="bar-label">Planned</span>
-          <span class="bar-value mono-num">{{ planned | percentDisplay }}</span>
+          <span class="bar-label">{{ plannedLabel }}</span>
+          <span class="bar-value mono-num">
+            {{ planned | percentDisplay }}
+            <span class="scale-cap" *ngIf="maxScale !== 100 && maxScale > 0">/ {{ maxScale }}%</span>
+          </span>
         </div>
         <div class="track">
           <div
             class="fill planned-fill"
-            [style.width.%]="clampPercent(planned)"
+            [style.width.%]="clampScale(planned)"
           ></div>
         </div>
       </div>
 
       <div class="bar-row">
         <div class="bar-meta">
-          <span class="bar-label">Actual</span>
-          <span class="bar-value mono-num">{{ actual | percentDisplay }}</span>
+          <span class="bar-label">{{ actualLabel }}</span>
+          <span class="bar-value mono-num">
+            {{ actual | percentDisplay }}
+            <span class="scale-cap" *ngIf="maxScale !== 100 && maxScale > 0">/ {{ maxScale }}%</span>
+          </span>
         </div>
         <div class="track">
           <div
             class="fill"
             [ngClass]="actualFillClass"
-            [style.width.%]="clampPercent(actual)"
+            [style.width.%]="clampScale(actual)"
           ></div>
         </div>
       </div>
@@ -68,6 +74,11 @@ import { PercentDisplayPipe } from '../../pipes/percent-display.pipe';
     .bar-value {
       color: var(--text-primary);
       font-weight: 600;
+    }
+    .scale-cap {
+      color: var(--text-muted);
+      font-weight: 400;
+      font-size: 11px;
     }
     .track {
       width: 100%;
@@ -106,12 +117,16 @@ export class ProgressComparisonBarComponent {
   @Input() actual: number | null = null;
   @Input() indicator: ScheduleIndicator = 'NOT_APPLICABLE';
   @Input() compact = false;
+  @Input() maxScale = 100;
+  @Input() plannedLabel = 'Planned';
+  @Input() actualLabel = 'Actual';
 
-  clampPercent(val: number | null): number {
-    if (val === null || !Number.isFinite(val)) {
+  clampScale(val: number | null): number {
+    if (val === null || !Number.isFinite(val) || this.maxScale <= 0) {
       return 0;
     }
-    return Math.max(0, Math.min(100, val));
+    const pct = (val / this.maxScale) * 100;
+    return Math.max(0, Math.min(100, pct));
   }
 
   get actualFillClass(): string {

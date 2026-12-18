@@ -7,7 +7,9 @@ A full-stack enterprise web application for generic, multi-industry **Duration-B
 ## Key Features
 
 - **Generic Portfolio Dashboard (No Login Required):** Opens directly on the main dashboard with portfolio KPIs, project comparison visualization, search filtering, project creation/editing, and soft deletion.
-- **Multi-Level Project Hierarchy:** Supports `Phase -> Task Group -> Leaf Task` out of the box and arbitrary deeper nesting without modifying the core calculation engine.
+- **Dual Calculation Methodologies:** Select either **Duration-Based Progress Calculation** (working-day ratio + equal-child arithmetic mean) or **Milestone-Based Progress Calculation** (100% project-level value allocation + bottom-up SUM aggregation) at project creation.
+- **Three Milestone Validation Modes:** Supports `STRICT`, `NORMALIZATION`, and `FLEXIBLE` allocation validation with controlled baseline finalization/reopen.
+- **Multi-Level Project Hierarchy & Automatic Date Rollup:** Supports `Phase -> Task Group -> Leaf Task` out of the box and arbitrary deeper nesting, with recursive min/max schedule rollup from leaf tasks to parents and projects.
 - **Duration-Based Planned Progress:** Calculates leaf task planned progress from inclusive working days, excluding configurable non-working weekdays and public holidays while respecting each project's IANA timezone.
 - **Actual Progress & Estimation Transparency:** Uses explicit `activePercentage` (`0–100`, where `0%` is strictly preserved as valid) with a configurable status-based fallback (`NOT_STARTED: 0%`, `OPEN: 0%`, `IN_PROGRESS: 50%`, `COMPLETED: 100%`, `CLOSED: 100%`), explicitly distinguishing explicit values from estimated values.
 - **Bottom-Up Post-Order DFS Aggregation:** Aggregates parent progress strictly as the arithmetic mean of immediate children (equal child weighting; never directly calculated from parent start/end dates or double-counting descendants).
@@ -197,9 +199,11 @@ All endpoints return consistent JSON envelopes (`{ "success": true, "data": ... 
 ### Projects
 
 - `GET /api/projects` — Fetch all active projects. Supports optional `?search=<term>`, `?includeProgress=true`, and `?asOfDate=YYYY-MM-DD`.
-- `POST /api/projects` — Create a project (`projectName` required; `description`, `timezone`, `startDate`, `endDate` optional) and initialize a default Monday–Friday calendar.
-- `GET /api/projects/:projectId` — Fetch active project details.
-- `PUT /api/projects/:projectId` — Update project metadata and sync timezone changes.
+- `POST /api/projects` — Create a project (`projectName` required; `description`, `timezone`, `calculationMethod`, `percentageValidationMode` optional) and initialize a default Monday–Friday calendar. Manual project dates are rejected.
+- `GET /api/projects/:projectId` — Fetch active project details with calculated schedule window.
+- `PUT /api/projects/:projectId` — Update project metadata (`calculationMethod` is immutable after creation) and sync timezone changes.
+- `POST /api/projects/:projectId/allocation/finalize` — Finalize a complete `MILESTONE_BASED` allocation baseline.
+- `POST /api/projects/:projectId/allocation/reopen` — Reopen a finalized milestone allocation for structural or weight edits.
 - `DELETE /api/projects/:projectId` — Soft-delete project (`isDeleted: true`) and cascade soft-delete its active tasks.
 
 ### Overall Project Progress
@@ -322,3 +326,13 @@ Run Angular component, service, and validator tests in headless Chrome:
 cd frontend
 npx ng test --watch=false --browsers=ChromeHeadless
 ```
+
+---
+
+## Additional Documentation
+
+- [Milestone Calculation Guide](docs/MILESTONE_CALCULATION.md)
+- [Calculation Formulas & Complexity](docs/CALCULATION_FORMULAS.md)
+- [Test Cases Matrix](docs/TEST_CASES.md)
+- [Test Results](docs/TEST_RESULTS.md)
+- [Implementation Summary](docs/IMPLEMENTATION_SUMMARY.md)

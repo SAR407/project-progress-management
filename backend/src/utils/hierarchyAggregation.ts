@@ -19,7 +19,9 @@
 //   getProjectCurrentLocalDate,
 //   normalizeToCivilDate
 // } from './dateCalendar';
+// import { DateRange, getLeafDateRange, rollupDateRanges } from './dateRollup';
 // import { HierarchyError } from './errors';
+// import { calculateMilestoneProjectProgress } from './milestoneCalculation';
 // import { calculateProgressVariance } from './variance';
 // import {
 //   buildCalendarIndexForRanges,
@@ -42,6 +44,9 @@
 
 // interface RawEvaluatedNode {
 //   task: TaskDTO;
+//   wbsCode: string;
+//   startDate: string | null;
+//   endDate: string | null;
 //   plannedProgress: number | null;
 //   actualProgress: number | null;
 //   progressVariance: number | null;
@@ -103,7 +108,6 @@
 //     allById.set(task.taskId, task);
 //   }
 
-//   // Identify tasks effectively deleted (either directly or via a deleted ancestor)
 //   const effectiveDeletedCache = new Map<string, boolean>();
 //   const visiting = new Set<string>();
 
@@ -189,6 +193,7 @@
 
 // function evaluateNodePostOrder(
 //   node: HierarchyTreeNode,
+//   wbsCode: string,
 //   asOfDate: string,
 //   timezone: string,
 //   calendarIndex: WorkingCalendarIndex,
@@ -234,6 +239,8 @@
 
 //     return {
 //       task: node.task,
+//       wbsCode,
+//       ...getLeafDateRange(node.task, timezone),
 //       plannedProgress: planned.plannedProgress,
 //       actualProgress: actual.actualProgress,
 //       progressVariance: variance.progressVariance,
@@ -249,10 +256,10 @@
 //     };
 //   }
 
-//   // Non-leaf node: aggregate strictly via immediate children (post-order DFS)
-//   const evaluatedChildren = node.children.map((child) =>
+//   const evaluatedChildren = node.children.map((child, idx) =>
 //     evaluateNodePostOrder(
 //       child,
+//       `${wbsCode}.${idx + 1}`,
 //       asOfDate,
 //       timezone,
 //       calendarIndex,
@@ -265,6 +272,9 @@
 //   if (evaluatedChildren.length === 0) {
 //     return {
 //       task: node.task,
+//       wbsCode,
+//       startDate: null,
+//       endDate: null,
 //       plannedProgress: null,
 //       actualProgress: null,
 //       progressVariance: null,
@@ -284,6 +294,8 @@
 
 //   return {
 //     task: node.task,
+//     wbsCode,
+//     ...rollupDateRanges(evaluatedChildren as readonly DateRange[]),
 //     plannedProgress: aggregated.plannedProgress,
 //     actualProgress: aggregated.actualProgress,
 //     progressVariance: aggregated.progressVariance,
@@ -345,22 +357,39 @@
 // }
 
 // function finalizeNodeForResponse(node: RawEvaluatedNode): TaskProgressNode {
+//   const roundedPlanned = roundPercentage(node.plannedProgress);
+//   const roundedActual = roundPercentage(node.actualProgress);
+//   const roundedVariance = roundPercentage(node.progressVariance);
+
 //   return {
 //     taskId: node.task.taskId,
 //     projectId: node.task.projectId,
 //     parentId: node.task.parentId,
+//     wbsCode: node.wbsCode,
 //     taskName: node.task.taskName,
 //     taskType: node.task.taskType,
-//     startDate: node.task.startDate,
-//     endDate: node.task.endDate,
+//     startDate: node.task.taskType === 'LEAF_TASK' ? node.task.startDate : node.startDate,
+//     endDate: node.task.taskType === 'LEAF_TASK' ? node.task.endDate : node.endDate,
 //     status: node.task.status,
 //     activePercentage: node.task.activePercentage,
-//     plannedProgress: roundPercentage(node.plannedProgress),
-//     actualProgress: roundPercentage(node.actualProgress),
-//     progressVariance: roundPercentage(node.progressVariance),
+//     manualPercentage: null,
+//     effectivePercentage: null,
+//     percentageSource: 'DURATION_BASED',
+//     allocationStatus: 'NOT_APPLICABLE',
+//     allocationWarning: null,
+//     localPlannedProgress: roundedPlanned,
+//     localActualProgress: roundedActual,
+//     plannedContribution: null,
+//     actualContribution: null,
+//     contributionVariance: null,
+//     localVariance: roundedVariance,
+//     plannedProgress: roundedPlanned,
+//     actualProgress: roundedActual,
+//     progressVariance: roundedVariance,
 //     scheduleIndicator: node.scheduleIndicator,
 //     actualProgressSource: node.actualProgressSource,
 //     isEstimated: node.isEstimated,
+//     isProvisional: false,
 //     isEmptyParent: node.isEmptyParent,
 //     childCount: node.childCount,
 //     calculablePlannedChildCount: node.calculablePlannedChildCount,
@@ -392,6 +421,20 @@
 //   calendar: ProjectCalendarDTO | null,
 //   options: ProgressEvaluationOptions = {}
 // ): ProjectProgressResponse {
+//   const { roots, nodeMap } = buildProjectHierarchy(project.projectId, tasks);
+//   const method = project.calculationMethod ?? 'DURATION_BASED';
+
+//   if (method === 'MILESTONE_BASED') {
+//     return calculateMilestoneProjectProgress(
+//       project,
+//       tasks,
+//       roots,
+//       nodeMap,
+//       calendar,
+//       options
+//     );
+//   }
+
 //   const timezone = calendar?.timezone || project.timezone || 'UTC';
 //   const workingDaysOfWeek =
 //     calendar?.workingDaysOfWeek && calendar.workingDaysOfWeek.length > 0
@@ -411,19 +454,15 @@
 //     ? 'Historical actual progress snapshots are not stored; actual progress reflects the latest recorded task values while planned progress is calculated as of the requested date.'
 //     : null;
 
-//   const { roots } = buildProjectHierarchy(project.projectId, tasks);
-
 //   const dateStrings: Array<string | null> = [calculationDate];
 //   let latestTimestamp = project.updatedAt;
 //   for (const task of tasks) {
 //     if (task.isDeleted) {
 //       continue;
 //     }
-//     if (task.startDate) {
-//       dateStrings.push(task.startDate);
-//     }
-//     if (task.endDate) {
-//       dateStrings.push(task.endDate);
+//     if (task.taskType === 'LEAF_TASK' && nodeMap.has(task.taskId)) {
+//       const range = getLeafDateRange(task, timezone);
+//       dateStrings.push(range.startDate, range.endDate);
 //     }
 //     if (task.updatedAt > latestTimestamp) {
 //       latestTimestamp = task.updatedAt;
@@ -446,9 +485,10 @@
 //     onTrackLeafTaskCount: 0
 //   };
 
-//   const evaluatedRoots = roots.map((root) =>
+//   const evaluatedRoots = roots.map((root, idx) =>
 //     evaluateNodePostOrder(
 //       root,
+//       String(idx + 1),
 //       calculationDate,
 //       timezone,
 //       calendarIndex,
@@ -470,6 +510,8 @@
 //           calculableActualChildCount: 0
 //         };
 
+//   const projectDates = rollupDateRanges(evaluatedRoots as readonly DateRange[]);
+
 //   const includeHierarchy = options.includeHierarchy !== false;
 //   const finalizedHierarchy = includeHierarchy
 //     ? evaluatedRoots.map(finalizeNodeForResponse)
@@ -480,8 +522,13 @@
 //     projectName: project.projectName,
 //     description: project.description,
 //     timezone,
-//     startDate: project.startDate,
-//     endDate: project.endDate,
+//     calculationMethodType: 'DURATION_BASED',
+//     percentageValidationMode: project.percentageValidationMode ?? 'STRICT',
+//     isAllocationFinalized: false,
+//     allocationFinalizedAt: null,
+//     allocationSummary: null,
+//     startDate: projectDates.startDate,
+//     endDate: projectDates.endDate,
 //     calculationDate,
 //     isHistoricalAsOfDate,
 //     actualProgressDataLimitation,
@@ -489,6 +536,7 @@
 //     actualProgress: roundPercentage(projectAggregation.actualProgress),
 //     progressVariance: roundPercentage(projectAggregation.progressVariance),
 //     scheduleIndicator: projectAggregation.scheduleIndicator,
+//     isProvisional: false,
 //     totalTaskCount: counters.totalTaskCount,
 //     leafTaskCount: counters.leafTaskCount,
 //     completedLeafTaskCount: counters.completedLeafTaskCount,
@@ -496,6 +544,7 @@
 //     aheadOfScheduleLeafTaskCount: counters.aheadOfScheduleLeafTaskCount,
 //     onTrackLeafTaskCount: counters.onTrackLeafTaskCount,
 //     calculationMethod: {
+//       type: 'DURATION_BASED',
 //       plannedFormula:
 //         'Leaf Planned Progress (%) = (Elapsed Working Days / Total Planned Working Days) * 100, inclusive of start/end dates and excluding configured non-working days and holidays.',
 //       aggregationMethod:
@@ -515,12 +564,7 @@
 //     ...(finalizedHierarchy !== undefined ? { hierarchy: finalizedHierarchy } : {})
 //   };
 // }
-//----------------------------------------------------
-
-
-
-
-
+//-------------
 import {
   DEFAULT_ON_TRACK_TOLERANCE,
   DEFAULT_STATUS_PROGRESS_FALLBACK,
@@ -542,8 +586,10 @@ import {
   getProjectCurrentLocalDate,
   normalizeToCivilDate
 } from './dateCalendar';
+import { DateRange, getLeafDateRange, rollupDateRanges } from './dateRollup';
 import { HierarchyError } from './errors';
-import { calculateProgressVariance } from './variance';
+import { calculateMilestoneProjectProgress } from './milestoneCalculation';
+import { calculateAttentionWarning, calculateProgressVariance } from './variance';
 import {
   buildCalendarIndexForRanges,
   calculateLeafPlannedProgress,
@@ -565,6 +611,7 @@ export interface ProgressEvaluationOptions {
 
 interface RawEvaluatedNode {
   task: TaskDTO;
+  wbsCode: string;
   startDate: string | null;
   endDate: string | null;
   plannedProgress: number | null;
@@ -628,7 +675,6 @@ export function buildProjectHierarchy(
     allById.set(task.taskId, task);
   }
 
-  // Identify tasks effectively deleted (either directly or via a deleted ancestor)
   const effectiveDeletedCache = new Map<string, boolean>();
   const visiting = new Set<string>();
 
@@ -712,41 +758,9 @@ export function buildProjectHierarchy(
   return { roots, nodeMap };
 }
 
-// Only complete, valid leaf date ranges contribute to ancestor schedules.
-function getLeafDateRange(task: TaskDTO, timezone: string): DateRange {
-  if (!task.startDate || !task.endDate) {
-    return { startDate: null, endDate: null };
-  }
-  try {
-    const startDate = normalizeToCivilDate(task.startDate, timezone);
-    const endDate = normalizeToCivilDate(task.endDate, timezone);
-    return startDate <= endDate
-      ? { startDate, endDate }
-      : { startDate: null, endDate: null };
-  } catch {
-    return { startDate: null, endDate: null };
-  }
-}
-
-interface DateRange {
-  startDate: string | null;
-  endDate: string | null;
-}
-
-// Canonical YYYY-MM-DD strings can be compared lexicographically.
-function rollupDateRanges(children: readonly DateRange[]): DateRange {
-  let startDate: string | null = null;
-  let endDate: string | null = null;
-  for (const child of children) {
-    if (!child.startDate || !child.endDate) continue;
-    if (startDate === null || child.startDate < startDate) startDate = child.startDate;
-    if (endDate === null || child.endDate > endDate) endDate = child.endDate;
-  }
-  return { startDate, endDate };
-}
-
 function evaluateNodePostOrder(
   node: HierarchyTreeNode,
+  wbsCode: string,
   asOfDate: string,
   timezone: string,
   calendarIndex: WorkingCalendarIndex,
@@ -792,6 +806,7 @@ function evaluateNodePostOrder(
 
     return {
       task: node.task,
+      wbsCode,
       ...getLeafDateRange(node.task, timezone),
       plannedProgress: planned.plannedProgress,
       actualProgress: actual.actualProgress,
@@ -808,10 +823,10 @@ function evaluateNodePostOrder(
     };
   }
 
-  // Non-leaf node: aggregate strictly via immediate children (post-order DFS)
-  const evaluatedChildren = node.children.map((child) =>
+  const evaluatedChildren = node.children.map((child, idx) =>
     evaluateNodePostOrder(
       child,
+      `${wbsCode}.${idx + 1}`,
       asOfDate,
       timezone,
       calendarIndex,
@@ -824,6 +839,7 @@ function evaluateNodePostOrder(
   if (evaluatedChildren.length === 0) {
     return {
       task: node.task,
+      wbsCode,
       startDate: null,
       endDate: null,
       plannedProgress: null,
@@ -845,7 +861,8 @@ function evaluateNodePostOrder(
 
   return {
     task: node.task,
-    ...rollupDateRanges(evaluatedChildren),
+    wbsCode,
+    ...rollupDateRanges(evaluatedChildren as readonly DateRange[]),
     plannedProgress: aggregated.plannedProgress,
     actualProgress: aggregated.actualProgress,
     progressVariance: aggregated.progressVariance,
@@ -907,22 +924,40 @@ function aggregateImmediateChildren(
 }
 
 function finalizeNodeForResponse(node: RawEvaluatedNode): TaskProgressNode {
+  const roundedPlanned = roundPercentage(node.plannedProgress);
+  const roundedActual = roundPercentage(node.actualProgress);
+  const roundedVariance = roundPercentage(node.progressVariance);
+
   return {
     taskId: node.task.taskId,
     projectId: node.task.projectId,
     parentId: node.task.parentId,
+    wbsCode: node.wbsCode,
     taskName: node.task.taskName,
     taskType: node.task.taskType,
     startDate: node.task.taskType === 'LEAF_TASK' ? node.task.startDate : node.startDate,
     endDate: node.task.taskType === 'LEAF_TASK' ? node.task.endDate : node.endDate,
     status: node.task.status,
     activePercentage: node.task.activePercentage,
-    plannedProgress: roundPercentage(node.plannedProgress),
-    actualProgress: roundPercentage(node.actualProgress),
-    progressVariance: roundPercentage(node.progressVariance),
+    manualPercentage: null,
+    effectivePercentage: null,
+    percentageSource: 'DURATION_BASED',
+    allocationStatus: 'NOT_APPLICABLE',
+    allocationWarning: null,
+    localPlannedProgress: roundedPlanned,
+    localActualProgress: roundedActual,
+    plannedContribution: null,
+    actualContribution: null,
+    contributionVariance: null,
+    localVariance: roundedVariance,
+    plannedProgress: roundedPlanned,
+    actualProgress: roundedActual,
+    progressVariance: roundedVariance,
     scheduleIndicator: node.scheduleIndicator,
+    ...calculateAttentionWarning(node.progressVariance),
     actualProgressSource: node.actualProgressSource,
     isEstimated: node.isEstimated,
+    isProvisional: false,
     isEmptyParent: node.isEmptyParent,
     childCount: node.childCount,
     calculablePlannedChildCount: node.calculablePlannedChildCount,
@@ -954,6 +989,20 @@ export function calculateProjectProgress(
   calendar: ProjectCalendarDTO | null,
   options: ProgressEvaluationOptions = {}
 ): ProjectProgressResponse {
+  const { roots, nodeMap } = buildProjectHierarchy(project.projectId, tasks);
+  const method = project.calculationMethod ?? 'DURATION_BASED';
+
+  if (method === 'MILESTONE_BASED') {
+    return calculateMilestoneProjectProgress(
+      project,
+      tasks,
+      roots,
+      nodeMap,
+      calendar,
+      options
+    );
+  }
+
   const timezone = calendar?.timezone || project.timezone || 'UTC';
   const workingDaysOfWeek =
     calendar?.workingDaysOfWeek && calendar.workingDaysOfWeek.length > 0
@@ -972,8 +1021,6 @@ export function calculateProjectProgress(
   const actualProgressDataLimitation = isHistoricalAsOfDate
     ? 'Historical actual progress snapshots are not stored; actual progress reflects the latest recorded task values while planned progress is calculated as of the requested date.'
     : null;
-
-  const { roots, nodeMap } = buildProjectHierarchy(project.projectId, tasks);
 
   const dateStrings: Array<string | null> = [calculationDate];
   let latestTimestamp = project.updatedAt;
@@ -1006,9 +1053,10 @@ export function calculateProjectProgress(
     onTrackLeafTaskCount: 0
   };
 
-  const evaluatedRoots = roots.map((root) =>
+  const evaluatedRoots = roots.map((root, idx) =>
     evaluateNodePostOrder(
       root,
+      String(idx + 1),
       calculationDate,
       timezone,
       calendarIndex,
@@ -1030,7 +1078,7 @@ export function calculateProjectProgress(
           calculableActualChildCount: 0
         };
 
-  const projectDates = rollupDateRanges(evaluatedRoots);
+  const projectDates = rollupDateRanges(evaluatedRoots as readonly DateRange[]);
 
   const includeHierarchy = options.includeHierarchy !== false;
   const finalizedHierarchy = includeHierarchy
@@ -1042,6 +1090,11 @@ export function calculateProjectProgress(
     projectName: project.projectName,
     description: project.description,
     timezone,
+    calculationMethodType: 'DURATION_BASED',
+    percentageValidationMode: project.percentageValidationMode ?? 'STRICT',
+    isAllocationFinalized: false,
+    allocationFinalizedAt: null,
+    allocationSummary: null,
     startDate: projectDates.startDate,
     endDate: projectDates.endDate,
     calculationDate,
@@ -1051,6 +1104,8 @@ export function calculateProjectProgress(
     actualProgress: roundPercentage(projectAggregation.actualProgress),
     progressVariance: roundPercentage(projectAggregation.progressVariance),
     scheduleIndicator: projectAggregation.scheduleIndicator,
+    ...calculateAttentionWarning(projectAggregation.progressVariance),
+    isProvisional: false,
     totalTaskCount: counters.totalTaskCount,
     leafTaskCount: counters.leafTaskCount,
     completedLeafTaskCount: counters.completedLeafTaskCount,
@@ -1058,6 +1113,7 @@ export function calculateProjectProgress(
     aheadOfScheduleLeafTaskCount: counters.aheadOfScheduleLeafTaskCount,
     onTrackLeafTaskCount: counters.onTrackLeafTaskCount,
     calculationMethod: {
+      type: 'DURATION_BASED',
       plannedFormula:
         'Leaf Planned Progress (%) = (Elapsed Working Days / Total Planned Working Days) * 100, inclusive of start/end dates and excluding configured non-working days and holidays.',
       aggregationMethod:
@@ -1077,4 +1133,3 @@ export function calculateProjectProgress(
     ...(finalizedHierarchy !== undefined ? { hierarchy: finalizedHierarchy } : {})
   };
 }
-

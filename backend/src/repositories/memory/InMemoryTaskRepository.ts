@@ -39,6 +39,7 @@ export class InMemoryTaskRepository implements ITaskRepository {
       endDate: input.endDate ?? null,
       status: input.status ?? 'NOT_STARTED',
       activePercentage: input.activePercentage ?? null,
+      manualPercentage: input.manualPercentage ?? null,
       isDeleted: false,
       createdAt: now,
       updatedAt: now
@@ -78,6 +79,8 @@ export class InMemoryTaskRepository implements ITaskRepository {
       status: input.status !== undefined ? input.status : existing.status,
       activePercentage:
         input.activePercentage !== undefined ? input.activePercentage : existing.activePercentage,
+      manualPercentage:
+        input.manualPercentage !== undefined ? input.manualPercentage : existing.manualPercentage,
       updatedAt: new Date().toISOString()
     };
     this.store.set(taskId, updated);

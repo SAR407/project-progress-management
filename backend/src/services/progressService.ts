@@ -72,6 +72,8 @@ export class ProgressService {
       projectId: evaluated.projectId,
       projectName: evaluated.projectName,
       timezone: evaluated.timezone,
+      calculationMethodType: evaluated.calculationMethodType,
+      percentageValidationMode: evaluated.percentageValidationMode,
       calculationDate: evaluated.calculationDate,
       isHistoricalAsOfDate: evaluated.isHistoricalAsOfDate,
       actualProgressDataLimitation: evaluated.actualProgressDataLimitation,

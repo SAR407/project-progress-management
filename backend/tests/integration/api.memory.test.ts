@@ -55,13 +55,12 @@ describe('REST API Integration Tests (In-Memory Repository)', () => {
     const createRes = await request(app).post('/api/projects').send({
       projectName: 'Cloud Migration',
       description: 'Infrastructure modernization',
-      timezone: 'America/New_York',
-      startDate: '2026-12-01',
-      endDate: '2026-12-31'
+      timezone: 'America/New_York'
     });
     expect(createRes.status).toBe(201);
     const projectId = createRes.body.data.projectId;
     expect(projectId).toBeTruthy();
+    expect(createRes.body.data.calculationMethod).toBe('DURATION_BASED');
 
     const getRes = await request(app).get(`/api/projects/${projectId}`);
     expect(getRes.status).toBe(200);
@@ -98,12 +97,12 @@ describe('REST API Integration Tests (In-Memory Repository)', () => {
     });
     expect(badTz.status).toBe(400);
 
-    const badDates = await request(app).post('/api/projects').send({
-      projectName: 'Bad Dates',
-      startDate: '2026-12-20',
-      endDate: '2026-12-10'
+    const manualProjDates = await request(app).post('/api/projects').send({
+      projectName: 'Manual Dates Rejected',
+      startDate: '2026-12-10',
+      endDate: '2026-12-20'
     });
-    expect(badDates.status).toBe(400);
+    expect(manualProjDates.status).toBe(400);
   });
 
   it('creates hierarchy tasks, validates parent rules, updates leaf progress, and recalculates parent/project progress', async () => {

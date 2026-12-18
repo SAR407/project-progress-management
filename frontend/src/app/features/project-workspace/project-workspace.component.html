@@ -22,6 +22,19 @@
         <div class="title-meta">
           <div class="title-line">
             <h1>{{ progress.projectName }}</h1>
+            <span class="method-pill" [class.milestone-pill]="isMilestone">
+              {{ progress.calculationMethodType | calculationMethodLabel }}
+            </span>
+            <span class="mode-pill" *ngIf="isMilestone">
+              {{ progress.percentageValidationMode | validationModeLabel }} Mode
+            </span>
+            <span
+              class="final-pill"
+              *ngIf="isMilestone"
+              [class.finalized]="progress.isAllocationFinalized"
+            >
+              {{ progress.isAllocationFinalized ? 'Finalized Baseline' : 'Draft Allocation' }}
+            </span>
             <app-schedule-badge [indicator]="progress.scheduleIndicator"></app-schedule-badge>
           </div>
           <p class="project-description">
@@ -32,14 +45,13 @@
               <mat-icon>schedule</mat-icon>
               Timezone: {{ progress.timezone }}
             </span>
-            <span class="meta-pill mono-num"
-      title="Automatically calculated from child tasks">
-  <mat-icon>date_range</mat-icon>
-  Calculated Window:
-  {{ progress.startDate || 'Not Scheduled' }}
-  &rarr;
-  {{ progress.endDate || 'Not Scheduled' }}
-</span>
+            <span class="meta-pill mono-num" title="Automatically calculated from child tasks">
+              <mat-icon>date_range</mat-icon>
+              Calculated Window:
+              {{ progress.startDate || 'Not Scheduled' }}
+              &rarr;
+              {{ progress.endDate || 'Not Scheduled' }}
+            </span>
             <span class="meta-pill mono-num">
               <mat-icon>today</mat-icon>
               As-Of Date: {{ progress.calculationDate }}
@@ -69,6 +81,32 @@
             Reset to Today
           </button>
 
+          <ng-container *ngIf="isMilestone">
+            <button
+              mat-flat-button
+              color="accent"
+              type="button"
+              *ngIf="!progress.isAllocationFinalized"
+              [disabled]="!progress.allocationSummary?.isValidForFinalization || togglingFinalization"
+              (click)="finalizeAllocation()"
+            >
+              <mat-icon>verified</mat-icon>
+              Finalize Allocation
+            </button>
+
+            <button
+              mat-stroked-button
+              color="primary"
+              type="button"
+              *ngIf="progress.isAllocationFinalized"
+              [disabled]="togglingFinalization"
+              (click)="reopenAllocation()"
+            >
+              <mat-icon>lock_open</mat-icon>
+              Reopen Allocation
+            </button>
+          </ng-container>
+
           <button mat-stroked-button type="button" (click)="openEditProject()">
             <mat-icon>edit</mat-icon>
             Edit Project
@@ -77,6 +115,37 @@
           <button mat-icon-button color="warn" type="button" (click)="confirmDeleteProject()" aria-label="Delete project">
             <mat-icon>delete_outline</mat-icon>
           </button>
+        </div>
+      </div>
+
+      <!-- Project Progress Attention Warning -->
+      <div class="project-attention-warning" *ngIf="progress.requiresAttention" role="status">
+        <mat-icon aria-hidden="true">warning_amber</mat-icon>
+        <div>
+          <strong>{{ progress.attentionWarning }}</strong>
+          <div>Overall project progress is more than 10 percentage points behind plan.</div>
+        </div>
+      </div>
+
+      <!-- Milestone Allocation & Provisional Banners -->
+      <div
+        class="warning-banner"
+        *ngIf="isMilestone && progress.allocationSummary as alloc"
+      >
+        <div class="alloc-bar-strip">
+          <span><strong>Total Project Allocation:</strong> 100%</span>
+          <span><strong>Allocated:</strong> {{ alloc.allocatedPercentage | percentDisplay }}</span>
+          <span *ngIf="alloc.unallocatedPercentage > 0">
+            <strong>Unallocated:</strong> {{ alloc.unallocatedPercentage | percentDisplay }}
+          </span>
+          <span *ngIf="alloc.excessAllocation > 0" class="text-behind">
+            <strong>Excess Over-Allocation:</strong> {{ alloc.excessAllocation | percentDisplay }}
+          </span>
+          <span *ngIf="alloc.isProvisional" class="prov-badge">PROVISIONAL RESULTS</span>
+        </div>
+        <div class="alloc-msg-list" *ngIf="alloc.errors.length > 0 || alloc.warnings.length > 0">
+          <div *ngFor="let err of alloc.errors" class="text-behind">{{ err }}</div>
+          <div *ngFor="let warn of alloc.warnings">{{ warn }}</div>
         </div>
       </div>
 
@@ -94,13 +163,17 @@
       <div class="kpi-card">
         <span class="kpi-label">Planned Progress</span>
         <span class="kpi-value">{{ progress.plannedProgress | percentDisplay }}</span>
-        <span class="kpi-subtext">Duration-based working-day target</span>
+        <span class="kpi-subtext">
+          {{ isMilestone ? 'Sum of root planned contributions' : 'Duration-based working-day target' }}
+        </span>
       </div>
 
       <div class="kpi-card">
         <span class="kpi-label">Actual Progress</span>
         <span class="kpi-value">{{ progress.actualProgress | percentDisplay }}</span>
-        <span class="kpi-subtext">Bottom-up equal-child aggregation</span>
+        <span class="kpi-subtext">
+          {{ isMilestone ? 'Bottom-up milestone SUM aggregation' : 'Bottom-up equal-child aggregation' }}
+        </span>
       </div>
 
       <div class="kpi-card">
@@ -151,6 +224,8 @@
             <app-hierarchy-tree
               [nodes]="progress.hierarchy || []"
               [selectedTaskId]="selectedTask?.taskId || null"
+              [calculationMethod]="progress.calculationMethodType"
+              [isAllocationFinalized]="progress.isAllocationFinalized"
               (taskSelected)="onTaskSelected($event)"
               (addTask)="openAddTaskDialog($event)"
               (editTask)="openEditTaskDialog($event)"
@@ -161,6 +236,7 @@
           <div class="detail-col">
             <app-task-detail-panel
               [task]="selectedTask"
+              [calculationMethod]="progress.calculationMethodType"
               [saving]="savingTaskProgress"
               (saveProgress)="onSaveLeafProgress($event)"
             ></app-task-detail-panel>

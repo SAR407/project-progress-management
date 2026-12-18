@@ -11,6 +11,7 @@ export interface ITaskDocument extends Document {
   endDate: Date | null;
   status: TaskStatus;
   activePercentage: number | null;
+  manualPercentage: number | null;
   isDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -65,6 +66,11 @@ const taskSchema = new Schema<ITaskDocument>(
       default: null,
       min: 0,
       max: 100
+    },
+    manualPercentage: {
+      type: Number,
+      default: null,
+      min: 0
     },
     isDeleted: {
       type: Boolean,

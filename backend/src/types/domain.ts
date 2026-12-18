@@ -2,6 +2,20 @@ export type TaskType = 'PHASE' | 'TASK_GROUP' | 'LEAF_TASK';
 
 export type TaskStatus = 'NOT_STARTED' | 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CLOSED';
 
+export type CalculationMethod = 'DURATION_BASED' | 'MILESTONE_BASED';
+
+export type PercentageValidationMode = 'STRICT' | 'NORMALIZATION' | 'FLEXIBLE';
+
+export type PercentageSource = 'MANUAL' | 'AUTO' | 'NORMALIZED' | 'DURATION_BASED';
+
+export type AllocationStatus =
+  | 'VALID'
+  | 'INCOMPLETE'
+  | 'OVER_ALLOCATED'
+  | 'NORMALIZED'
+  | 'INVALID'
+  | 'NOT_APPLICABLE';
+
 export type ScheduleIndicator =
   | 'AHEAD_OF_SCHEDULE'
   | 'ON_TRACK'
@@ -13,6 +27,10 @@ export interface ProjectDTO {
   projectName: string;
   description: string;
   timezone: string;
+  calculationMethod?: CalculationMethod;
+  percentageValidationMode?: PercentageValidationMode;
+  isAllocationFinalized?: boolean;
+  allocationFinalizedAt?: string | null;
   startDate: string | null;
   endDate: string | null;
   isDeleted: boolean;
@@ -30,6 +48,7 @@ export interface TaskDTO {
   endDate: string | null;
   status: TaskStatus;
   activePercentage: number | null;
+  manualPercentage?: number | null;
   isDeleted: boolean;
   createdAt: string;
   updatedAt: string;
@@ -54,6 +73,8 @@ export interface CreateProjectInput {
   projectName: string;
   description?: string;
   timezone?: string;
+  calculationMethod?: CalculationMethod;
+  percentageValidationMode?: PercentageValidationMode;
   startDate?: string | null;
   endDate?: string | null;
 }
@@ -62,6 +83,10 @@ export interface UpdateProjectInput {
   projectName?: string;
   description?: string;
   timezone?: string;
+  calculationMethod?: CalculationMethod;
+  percentageValidationMode?: PercentageValidationMode;
+  isAllocationFinalized?: boolean;
+  allocationFinalizedAt?: string | null;
   startDate?: string | null;
   endDate?: string | null;
 }
@@ -75,6 +100,7 @@ export interface CreateTaskInput {
   endDate?: string | null;
   status?: TaskStatus;
   activePercentage?: number | null;
+  manualPercentage?: number | null;
 }
 
 export interface UpdateTaskInput {
@@ -85,6 +111,7 @@ export interface UpdateTaskInput {
   endDate?: string | null;
   status?: TaskStatus;
   activePercentage?: number | null;
+  manualPercentage?: number | null;
 }
 
 export interface UpdateLeafProgressInput {

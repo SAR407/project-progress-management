@@ -10,7 +10,7 @@ import { civilDateToUtcDate, utcDateToCivilDate } from '../../utils/dateCalendar
 import { ITaskRepository } from '../interfaces';
 
 const TASK_PROJECTION =
-  '-_id taskId projectId parentId taskName taskType startDate endDate status activePercentage isDeleted createdAt updatedAt';
+  '-_id taskId projectId parentId taskName taskType startDate endDate status activePercentage manualPercentage isDeleted createdAt updatedAt';
 
 interface LeanTaskRecord {
   taskId: string;
@@ -22,6 +22,7 @@ interface LeanTaskRecord {
   endDate: Date | null;
   status: TaskStatus;
   activePercentage: number | null;
+  manualPercentage?: number | null;
   isDeleted: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -38,6 +39,7 @@ function mapTask(doc: LeanTaskRecord): TaskDTO {
     endDate: utcDateToCivilDate(doc.endDate),
     status: doc.status,
     activePercentage: doc.activePercentage ?? null,
+    manualPercentage: doc.manualPercentage ?? null,
     isDeleted: doc.isDeleted,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString()
@@ -88,6 +90,7 @@ export class MongoTaskRepository implements ITaskRepository {
       endDate: input.endDate ? civilDateToUtcDate(input.endDate) : null,
       status: input.status ?? 'NOT_STARTED',
       activePercentage: input.activePercentage ?? null,
+      manualPercentage: input.manualPercentage ?? null,
       isDeleted: false
     });
 
@@ -111,6 +114,7 @@ export class MongoTaskRepository implements ITaskRepository {
       endDate: input.endDate ? civilDateToUtcDate(input.endDate) : null,
       status: input.status ?? 'NOT_STARTED',
       activePercentage: input.activePercentage ?? null,
+      manualPercentage: input.manualPercentage ?? null,
       isDeleted: false
     }));
 
@@ -144,6 +148,9 @@ export class MongoTaskRepository implements ITaskRepository {
     }
     if (input.activePercentage !== undefined) {
       updatePayload.activePercentage = input.activePercentage;
+    }
+    if (input.manualPercentage !== undefined) {
+      updatePayload.manualPercentage = input.manualPercentage;
     }
 
     const updated = await TaskModel.findOneAndUpdate(

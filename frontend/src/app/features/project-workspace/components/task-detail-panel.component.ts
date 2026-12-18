@@ -9,13 +9,19 @@
 // import { MatSelectModule } from '@angular/material/select';
 // import { MatSliderModule } from '@angular/material/slider';
 // import {
+//   CalculationMethod,
 //   TASK_STATUS_OPTIONS,
 //   TaskProgressNode,
 //   TaskStatus,
 //   UpdateLeafProgressPayload
 // } from '../../../models/progress.model';
 // import { PercentDisplayPipe } from '../../../pipes/percent-display.pipe';
-// import { TaskStatusLabelPipe, TaskTypeLabelPipe } from '../../../pipes/schedule-label.pipe';
+// import {
+//   AllocationStatusLabelPipe,
+//   PercentageSourceLabelPipe,
+//   TaskStatusLabelPipe,
+//   TaskTypeLabelPipe
+// } from '../../../pipes/schedule-label.pipe';
 // import { ProgressComparisonBarComponent } from '../../../shared/components/progress-comparison-bar.component';
 // import { ScheduleBadgeComponent } from '../../../shared/components/schedule-badge.component';
 // import { percentageRangeValidator } from '../../../validators/date-range.validator';
@@ -36,6 +42,8 @@
 //     PercentDisplayPipe,
 //     TaskStatusLabelPipe,
 //     TaskTypeLabelPipe,
+//     AllocationStatusLabelPipe,
+//     PercentageSourceLabelPipe,
 //     ProgressComparisonBarComponent,
 //     ScheduleBadgeComponent
 //   ],
@@ -43,10 +51,13 @@
 //     <div class="enterprise-card detail-card" *ngIf="task; else selectPrompt">
 //       <div class="detail-head">
 //         <div>
-//           <span class="level-chip">{{ task.taskType | taskTypeLabel }}</span>
+//           <span class="level-chip">
+//             {{ task.wbsCode ? task.wbsCode + ' • ' : '' }}{{ task.taskType | taskTypeLabel }}
+//           </span>
 //           <h3>{{ task.taskName }}</h3>
-//           <p class="date-range mono-num" *ngIf="task.startDate || task.endDate">
-//             {{ task.startDate || '—' }} &rarr; {{ task.endDate || '—' }}
+//           <p class="date-range mono-num">
+//             {{ task.taskType === 'LEAF_TASK' ? 'Task Schedule' : 'Calculated Schedule' }}:
+//             {{ task.startDate || 'Not Scheduled' }} &rarr; {{ task.endDate || 'Not Scheduled' }}
 //           </p>
 //         </div>
 //         <app-schedule-badge [indicator]="task.scheduleIndicator"></app-schedule-badge>
@@ -57,16 +68,21 @@
 //       <!-- Progress Comparison Summary -->
 //       <div class="section-block">
 //         <app-progress-comparison-bar
-//           [planned]="task.plannedProgress"
-//           [actual]="task.actualProgress"
+//           [planned]="isMilestone ? task.localPlannedProgress : task.plannedProgress"
+//           [actual]="isMilestone ? task.localActualProgress : task.actualProgress"
 //           [indicator]="task.scheduleIndicator"
+//           [plannedLabel]="isMilestone ? 'Local Planned Completion' : 'Planned'"
+//           [actualLabel]="isMilestone ? 'Local Actual Completion' : 'Actual'"
 //         ></app-progress-comparison-bar>
 
 //         <div class="metric-strip">
 //           <div class="mini-stat">
-//             <span class="mini-label">Variance</span>
-//             <span class="mini-val mono-num" [ngClass]="varianceClass(task.progressVariance)">
-//               {{ task.progressVariance | percentDisplay:true }}
+//             <span class="mini-label">{{ isMilestone ? 'Local Variance' : 'Variance' }}</span>
+//             <span
+//               class="mini-val mono-num"
+//               [ngClass]="varianceClass(isMilestone ? task.localVariance : task.progressVariance)"
+//             >
+//               {{ (isMilestone ? task.localVariance : task.progressVariance) | percentDisplay:true }}
 //             </span>
 //           </div>
 //           <div class="mini-stat">
@@ -76,6 +92,69 @@
 //           <div class="mini-stat">
 //             <span class="mini-label">Actual Source</span>
 //             <span class="mini-val">{{ sourceLabel }}</span>
+//           </div>
+//         </div>
+//       </div>
+
+//       <!-- Milestone Allocation & Project Contribution Breakdown -->
+//       <div class="section-block" *ngIf="isMilestone">
+//         <h4>Milestone Value & Project Contribution</h4>
+//         <div class="milestone-grid">
+//           <div class="m-box">
+//             <span class="m-lbl">Assigned Milestone %</span>
+//             <span class="m-val mono-num">
+//               {{ task.manualPercentage !== null ? (task.manualPercentage | percentDisplay) : 'Automatic' }}
+//             </span>
+//           </div>
+//           <div class="m-box">
+//             <span class="m-lbl">Effective Allocation</span>
+//             <span class="m-val mono-num text-ontrack">{{ task.effectivePercentage | percentDisplay }}</span>
+//           </div>
+//           <div class="m-box">
+//             <span class="m-lbl">Allocation Source</span>
+//             <span class="m-val">{{ task.percentageSource | percentageSourceLabel }}</span>
+//           </div>
+//           <div class="m-box">
+//             <span class="m-lbl">Planned Contribution</span>
+//             <span class="m-val mono-num">{{ task.plannedContribution | percentDisplay }}</span>
+//           </div>
+//           <div class="m-box">
+//             <span class="m-lbl">Actual Contribution</span>
+//             <span class="m-val mono-num">{{ task.actualContribution | percentDisplay }}</span>
+//           </div>
+//           <div class="m-box">
+//             <span class="m-lbl">Contrib. Variance</span>
+//             <span class="m-val mono-num" [ngClass]="varianceClass(task.contributionVariance)">
+//               {{ task.contributionVariance | percentDisplay:true }}
+//             </span>
+//           </div>
+//         </div>
+
+//         <div class="contrib-bar-wrap" *ngIf="task.effectivePercentage && task.effectivePercentage > 0">
+//           <app-progress-comparison-bar
+//             [planned]="task.plannedContribution"
+//             [actual]="task.actualContribution"
+//             [maxScale]="task.effectivePercentage"
+//             [indicator]="task.scheduleIndicator"
+//             plannedLabel="Planned Project Contrib."
+//             actualLabel="Actual Project Contrib."
+//             [compact]="true"
+//           ></app-progress-comparison-bar>
+//         </div>
+
+//         <div class="alloc-status-box">
+//           <div>
+//             <strong>Allocation Status:</strong>
+//             {{ task.allocationStatus | allocationStatusLabel }}
+//             <span *ngIf="task.allocationWarning"> — {{ task.allocationWarning }}</span>
+//           </div>
+//           <div class="formula-note">
+//             <ng-container *ngIf="task.taskType === 'LEAF_TASK'; else parentFormulaTpl">
+//               Contribution = (Local % / 100) &times; Effective Allocation ({{ task.effectivePercentage | percentDisplay }})
+//             </ng-container>
+//             <ng-template #parentFormulaTpl>
+//               Parent Contribution = SUM of immediate child contributions; Local % = (Contribution / Effective Allocation) &times; 100
+//             </ng-template>
 //           </div>
 //         </div>
 //       </div>
@@ -173,9 +252,14 @@
 //             <div>
 //               <strong>Parent Aggregation Rule</strong><br />
 //               Manual progress editing is disabled for {{ task.taskType | taskTypeLabel }} items.
-//               Progress is calculated automatically as the arithmetic mean of its
+//               {{
+//                 isMilestone
+//                   ? 'Contributions are summed bottom-up from its'
+//                   : 'Progress is calculated as the arithmetic mean of its'
+//               }}
 //               <strong>{{ task.childCount }}</strong> immediate
-//               {{ task.childCount === 1 ? 'child' : 'children' }}.
+//               {{ task.childCount === 1 ? 'child' : 'children' }}.<br />
+//               Start and end dates are rolled up recursively from leaf tasks and cannot be edited manually.
 //             </div>
 //           </div>
 //         </div>
@@ -244,15 +328,18 @@
 //       color: var(--text-muted);
 //     }
 //     .section-block {
-//       padding: 16px 0 6px;
+//       padding: 14px 0 6px;
 //     }
-//     .metric-strip {
+//     .metric-strip,
+//     .wd-grid,
+//     .milestone-grid {
 //       display: grid;
 //       grid-template-columns: repeat(3, 1fr);
 //       gap: 8px;
-//       margin-top: 14px;
+//       margin-top: 10px;
 //     }
-//     .mini-stat {
+//     .mini-stat,
+//     .m-box {
 //       background: var(--bg-subtle);
 //       border: 1px solid var(--border-subtle);
 //       border-radius: 8px;
@@ -261,20 +348,39 @@
 //       flex-direction: column;
 //       gap: 2px;
 //     }
-//     .mini-label {
+//     .mini-label,
+//     .m-lbl {
 //       font-size: 10px;
 //       text-transform: uppercase;
 //       color: var(--text-muted);
 //       font-weight: 600;
 //     }
-//     .mini-val {
+//     .mini-val,
+//     .m-val {
 //       font-size: 12px;
 //       font-weight: 600;
 //     }
-//     .wd-grid {
-//       display: grid;
-//       grid-template-columns: repeat(3, 1fr);
-//       gap: 8px;
+//     .contrib-bar-wrap {
+//       margin-top: 12px;
+//       padding: 10px;
+//       border: 1px solid var(--border-subtle);
+//       border-radius: 8px;
+//       background: var(--bg-subtle);
+//     }
+//     .alloc-status-box {
+//       margin-top: 10px;
+//       padding: 10px;
+//       border-radius: 8px;
+//       background: #f8fafc;
+//       border: 1px solid var(--border-subtle);
+//       font-size: 12px;
+//       color: var(--text-secondary);
+//       line-height: 1.45;
+//     }
+//     .formula-note {
+//       margin-top: 4px;
+//       font-size: 11px;
+//       color: var(--text-muted);
 //     }
 //     .wd-box {
 //       border: 1px solid var(--border-subtle);
@@ -338,6 +444,7 @@
 // })
 // export class TaskDetailPanelComponent implements OnChanges {
 //   @Input() task: TaskProgressNode | null = null;
+//   @Input() calculationMethod: CalculationMethod = 'DURATION_BASED';
 //   @Input() saving = false;
 
 //   @Output() saveProgress = new EventEmitter<{
@@ -353,6 +460,10 @@
 //       status: ['NOT_STARTED' as TaskStatus, [Validators.required]],
 //       activePercentage: [null as number | null, [percentageRangeValidator()]]
 //     });
+//   }
+
+//   get isMilestone(): boolean {
+//     return this.calculationMethod === 'MILESTONE_BASED';
 //   }
 
 //   ngOnChanges(): void {
@@ -376,6 +487,8 @@
 //         return 'Explicit %';
 //       case 'STATUS_FALLBACK':
 //         return 'Status Fallback (Est.)';
+//       case 'AGGREGATED_SUM':
+//         return 'Aggregated SUM';
 //       case 'AGGREGATED_MEAN':
 //         return 'Aggregated Mean';
 //       default:
@@ -386,7 +499,7 @@
 //   get sliderNumericValue(): number {
 //     const val = this.form.get('activePercentage')?.value;
 //     if (val === null || val === undefined || val === '' || !Number.isFinite(Number(val))) {
-//       return this.task?.actualProgress ?? 0;
+//       return (this.isMilestone ? this.task?.localActualProgress : this.task?.actualProgress) ?? 0;
 //     }
 //     return Math.max(0, Math.min(100, Number(val)));
 //   }
@@ -433,8 +546,7 @@
 //     this.saveProgress.emit({ taskId: this.task.taskId, payload });
 //   }
 // }
-//-----------------
-
+//------------------
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output } from '@angular/core';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -446,13 +558,19 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSliderModule } from '@angular/material/slider';
 import {
+  CalculationMethod,
   TASK_STATUS_OPTIONS,
   TaskProgressNode,
   TaskStatus,
   UpdateLeafProgressPayload
 } from '../../../models/progress.model';
 import { PercentDisplayPipe } from '../../../pipes/percent-display.pipe';
-import { TaskStatusLabelPipe, TaskTypeLabelPipe } from '../../../pipes/schedule-label.pipe';
+import {
+  AllocationStatusLabelPipe,
+  PercentageSourceLabelPipe,
+  TaskStatusLabelPipe,
+  TaskTypeLabelPipe
+} from '../../../pipes/schedule-label.pipe';
 import { ProgressComparisonBarComponent } from '../../../shared/components/progress-comparison-bar.component';
 import { ScheduleBadgeComponent } from '../../../shared/components/schedule-badge.component';
 import { percentageRangeValidator } from '../../../validators/date-range.validator';
@@ -473,6 +591,8 @@ import { percentageRangeValidator } from '../../../validators/date-range.validat
     PercentDisplayPipe,
     TaskStatusLabelPipe,
     TaskTypeLabelPipe,
+    AllocationStatusLabelPipe,
+    PercentageSourceLabelPipe,
     ProgressComparisonBarComponent,
     ScheduleBadgeComponent
   ],
@@ -480,7 +600,9 @@ import { percentageRangeValidator } from '../../../validators/date-range.validat
     <div class="enterprise-card detail-card" *ngIf="task; else selectPrompt">
       <div class="detail-head">
         <div>
-          <span class="level-chip">{{ task.taskType | taskTypeLabel }}</span>
+          <span class="level-chip">
+            {{ task.wbsCode ? task.wbsCode + ' • ' : '' }}{{ task.taskType | taskTypeLabel }}
+          </span>
           <h3>{{ task.taskName }}</h3>
           <p class="date-range mono-num">
             {{ task.taskType === 'LEAF_TASK' ? 'Task Schedule' : 'Calculated Schedule' }}:
@@ -490,21 +612,34 @@ import { percentageRangeValidator } from '../../../validators/date-range.validat
         <app-schedule-badge [indicator]="task.scheduleIndicator"></app-schedule-badge>
       </div>
 
+      <div class="attention-warning" *ngIf="task.requiresAttention" role="status">
+        <mat-icon aria-hidden="true">warning_amber</mat-icon>
+        <div>
+          <strong>{{ task.attentionWarning }}</strong>
+          <div class="attention-description">Progress is more than 10 percentage points behind plan.</div>
+        </div>
+      </div>
+
       <mat-divider></mat-divider>
 
       <!-- Progress Comparison Summary -->
       <div class="section-block">
         <app-progress-comparison-bar
-          [planned]="task.plannedProgress"
-          [actual]="task.actualProgress"
+          [planned]="isMilestone ? task.localPlannedProgress : task.plannedProgress"
+          [actual]="isMilestone ? task.localActualProgress : task.actualProgress"
           [indicator]="task.scheduleIndicator"
+          [plannedLabel]="isMilestone ? 'Local Planned Completion' : 'Planned'"
+          [actualLabel]="isMilestone ? 'Local Actual Completion' : 'Actual'"
         ></app-progress-comparison-bar>
 
         <div class="metric-strip">
           <div class="mini-stat">
-            <span class="mini-label">Variance</span>
-            <span class="mini-val mono-num" [ngClass]="varianceClass(task.progressVariance)">
-              {{ task.progressVariance | percentDisplay:true }}
+            <span class="mini-label">{{ isMilestone ? 'Local Variance' : 'Variance' }}</span>
+            <span
+              class="mini-val mono-num"
+              [ngClass]="varianceClass(isMilestone ? task.localVariance : task.progressVariance)"
+            >
+              {{ (isMilestone ? task.localVariance : task.progressVariance) | percentDisplay:true }}
             </span>
           </div>
           <div class="mini-stat">
@@ -514,6 +649,69 @@ import { percentageRangeValidator } from '../../../validators/date-range.validat
           <div class="mini-stat">
             <span class="mini-label">Actual Source</span>
             <span class="mini-val">{{ sourceLabel }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Milestone Allocation & Project Contribution Breakdown -->
+      <div class="section-block" *ngIf="isMilestone">
+        <h4>Milestone Value & Project Contribution</h4>
+        <div class="milestone-grid">
+          <div class="m-box">
+            <span class="m-lbl">Assigned Milestone %</span>
+            <span class="m-val mono-num">
+              {{ task.manualPercentage !== null ? (task.manualPercentage | percentDisplay) : 'Automatic' }}
+            </span>
+          </div>
+          <div class="m-box">
+            <span class="m-lbl">Effective Allocation</span>
+            <span class="m-val mono-num text-ontrack">{{ task.effectivePercentage | percentDisplay }}</span>
+          </div>
+          <div class="m-box">
+            <span class="m-lbl">Allocation Source</span>
+            <span class="m-val">{{ task.percentageSource | percentageSourceLabel }}</span>
+          </div>
+          <div class="m-box">
+            <span class="m-lbl">Planned Contribution</span>
+            <span class="m-val mono-num">{{ task.plannedContribution | percentDisplay }}</span>
+          </div>
+          <div class="m-box">
+            <span class="m-lbl">Actual Contribution</span>
+            <span class="m-val mono-num">{{ task.actualContribution | percentDisplay }}</span>
+          </div>
+          <div class="m-box">
+            <span class="m-lbl">Contrib. Variance</span>
+            <span class="m-val mono-num" [ngClass]="varianceClass(task.contributionVariance)">
+              {{ task.contributionVariance | percentDisplay:true }}
+            </span>
+          </div>
+        </div>
+
+        <div class="contrib-bar-wrap" *ngIf="task.effectivePercentage && task.effectivePercentage > 0">
+          <app-progress-comparison-bar
+            [planned]="task.plannedContribution"
+            [actual]="task.actualContribution"
+            [maxScale]="task.effectivePercentage"
+            [indicator]="task.scheduleIndicator"
+            plannedLabel="Planned Project Contrib."
+            actualLabel="Actual Project Contrib."
+            [compact]="true"
+          ></app-progress-comparison-bar>
+        </div>
+
+        <div class="alloc-status-box">
+          <div>
+            <strong>Allocation Status:</strong>
+            {{ task.allocationStatus | allocationStatusLabel }}
+            <span *ngIf="task.allocationWarning"> — {{ task.allocationWarning }}</span>
+          </div>
+          <div class="formula-note">
+            <ng-container *ngIf="task.taskType === 'LEAF_TASK'; else parentFormulaTpl">
+              Contribution = (Local % / 100) &times; Effective Allocation ({{ task.effectivePercentage | percentDisplay }})
+            </ng-container>
+            <ng-template #parentFormulaTpl>
+              Parent Contribution = SUM of immediate child contributions; Local % = (Contribution / Effective Allocation) &times; 100
+            </ng-template>
           </div>
         </div>
       </div>
@@ -611,12 +809,14 @@ import { percentageRangeValidator } from '../../../validators/date-range.validat
             <div>
               <strong>Parent Aggregation Rule</strong><br />
               Manual progress editing is disabled for {{ task.taskType | taskTypeLabel }} items.
-              Progress is calculated automatically as the arithmetic mean of its
+              {{
+                isMilestone
+                  ? 'Contributions are summed bottom-up from its'
+                  : 'Progress is calculated as the arithmetic mean of its'
+              }}
               <strong>{{ task.childCount }}</strong> immediate
               {{ task.childCount === 1 ? 'child' : 'children' }}.<br />
-              Start date is the earliest scheduled child start date, and end date
-              is the latest scheduled child end date. These dates are rolled up
-              recursively from leaf tasks and cannot be edited manually.
+              Start and end dates are rolled up recursively from leaf tasks and cannot be edited manually.
             </div>
           </div>
         </div>
@@ -657,6 +857,25 @@ import { percentageRangeValidator } from '../../../validators/date-range.validat
       gap: 10px;
       margin-bottom: 14px;
     }
+    .attention-warning {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      border: 1px solid #fcd34d;
+      border-radius: 8px;
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 13px;
+    }
+    .attention-warning mat-icon {
+      flex-shrink: 0;
+    }
+    .attention-description {
+      font-size: 12px;
+      margin-top: 3px;
+    }
     .level-chip {
       display: inline-block;
       font-size: 11px;
@@ -685,15 +904,18 @@ import { percentageRangeValidator } from '../../../validators/date-range.validat
       color: var(--text-muted);
     }
     .section-block {
-      padding: 16px 0 6px;
+      padding: 14px 0 6px;
     }
-    .metric-strip {
+    .metric-strip,
+    .wd-grid,
+    .milestone-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
-      margin-top: 14px;
+      margin-top: 10px;
     }
-    .mini-stat {
+    .mini-stat,
+    .m-box {
       background: var(--bg-subtle);
       border: 1px solid var(--border-subtle);
       border-radius: 8px;
@@ -702,20 +924,39 @@ import { percentageRangeValidator } from '../../../validators/date-range.validat
       flex-direction: column;
       gap: 2px;
     }
-    .mini-label {
+    .mini-label,
+    .m-lbl {
       font-size: 10px;
       text-transform: uppercase;
       color: var(--text-muted);
       font-weight: 600;
     }
-    .mini-val {
+    .mini-val,
+    .m-val {
       font-size: 12px;
       font-weight: 600;
     }
-    .wd-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
+    .contrib-bar-wrap {
+      margin-top: 12px;
+      padding: 10px;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      background: var(--bg-subtle);
+    }
+    .alloc-status-box {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid var(--border-subtle);
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+    .formula-note {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--text-muted);
     }
     .wd-box {
       border: 1px solid var(--border-subtle);
@@ -779,6 +1020,7 @@ import { percentageRangeValidator } from '../../../validators/date-range.validat
 })
 export class TaskDetailPanelComponent implements OnChanges {
   @Input() task: TaskProgressNode | null = null;
+  @Input() calculationMethod: CalculationMethod = 'DURATION_BASED';
   @Input() saving = false;
 
   @Output() saveProgress = new EventEmitter<{
@@ -794,6 +1036,10 @@ export class TaskDetailPanelComponent implements OnChanges {
       status: ['NOT_STARTED' as TaskStatus, [Validators.required]],
       activePercentage: [null as number | null, [percentageRangeValidator()]]
     });
+  }
+
+  get isMilestone(): boolean {
+    return this.calculationMethod === 'MILESTONE_BASED';
   }
 
   ngOnChanges(): void {
@@ -817,6 +1063,8 @@ export class TaskDetailPanelComponent implements OnChanges {
         return 'Explicit %';
       case 'STATUS_FALLBACK':
         return 'Status Fallback (Est.)';
+      case 'AGGREGATED_SUM':
+        return 'Aggregated SUM';
       case 'AGGREGATED_MEAN':
         return 'Aggregated Mean';
       default:
@@ -827,7 +1075,7 @@ export class TaskDetailPanelComponent implements OnChanges {
   get sliderNumericValue(): number {
     const val = this.form.get('activePercentage')?.value;
     if (val === null || val === undefined || val === '' || !Number.isFinite(Number(val))) {
-      return this.task?.actualProgress ?? 0;
+      return (this.isMilestone ? this.task?.localActualProgress : this.task?.actualProgress) ?? 0;
     }
     return Math.max(0, Math.min(100, Number(val)));
   }

@@ -15,6 +15,14 @@ export function createProjectRouter(
   router.put('/:projectId', asyncHandler(projectController.updateProject));
   router.delete('/:projectId', asyncHandler(projectController.deleteProject));
   router.get('/:projectId/progress', asyncHandler(progressController.getProjectProgress));
+  router.post(
+    '/:projectId/allocation/finalize',
+    asyncHandler(projectController.finalizeAllocation)
+  );
+  router.post(
+    '/:projectId/allocation/reopen',
+    asyncHandler(projectController.reopenAllocation)
+  );
 
   return router;
 }

@@ -95,9 +95,7 @@ describe('MongoDB Persistence & REST API Integration Tests', () => {
     const projRes = await request(app).post('/api/projects').send({
       projectName: 'Construction Complex Alpha',
       description: 'Commercial site build',
-      timezone: 'America/Chicago',
-      startDate: '2026-12-01',
-      endDate: '2027-03-31'
+      timezone: 'America/Chicago'
     });
     expect(projRes.status).toBe(201);
     const projectId = projRes.body.data.projectId;
@@ -148,5 +146,94 @@ describe('MongoDB Persistence & REST API Integration Tests', () => {
     expect(progressRes.body.data.calendarSummary.workingDaysOfWeek).toEqual([1, 2, 3, 4, 5, 6]);
     expect(progressRes.body.data.calendarSummary.holidaysCount).toBe(1);
     expect(progressRes.body.data.hierarchy[0].children[0].children[0].actualProgress).toBe(85);
+  });
+
+  it('persists milestone projects, manualPercentage values, finalization state, and treats legacy projects as DURATION_BASED', async () => {
+    // Insert a legacy project document lacking calculationMethod / percentageValidationMode
+    await ProjectModel.collection.insertOne({
+      projectId: 'proj-legacy',
+      projectName: 'Legacy Duration Project',
+      description: 'Pre-milestone schema document',
+      timezone: 'UTC',
+      startDate: null,
+      endDate: null,
+      isDeleted: false,
+      createdAt: new Date('2026-11-01T00:00:00Z'),
+      updatedAt: new Date('2026-11-01T00:00:00Z')
+    });
+
+    const legacyRes = await request(app).get('/api/projects/proj-legacy/progress');
+    expect(legacyRes.status).toBe(200);
+    expect(legacyRes.body.data.calculationMethodType).toBe('DURATION_BASED');
+
+    // Create a milestone-based project in MongoDB
+    const milestoneRes = await request(app).post('/api/projects').send({
+      projectName: 'Mongo Milestone Initiative',
+      calculationMethod: 'MILESTONE_BASED',
+      percentageValidationMode: 'STRICT'
+    });
+    expect(milestoneRes.status).toBe(201);
+    const mProjId = milestoneRes.body.data.projectId;
+
+    const p1 = (
+      await request(app).post(`/api/projects/${mProjId}/tasks`).send({
+        taskName: 'Phase 1',
+        taskType: 'PHASE',
+        parentId: null,
+        manualPercentage: 60
+      })
+    ).body.data.taskId;
+    const p2 = (
+      await request(app).post(`/api/projects/${mProjId}/tasks`).send({
+        taskName: 'Phase 2',
+        taskType: 'PHASE',
+        parentId: null,
+        manualPercentage: null
+      })
+    ).body.data.taskId;
+
+    await request(app).post(`/api/projects/${mProjId}/tasks`).send({
+      taskName: 'Leaf A',
+      taskType: 'LEAF_TASK',
+      parentId: p1,
+      manualPercentage: 25,
+      startDate: '2026-12-07',
+      endDate: '2026-12-18',
+      status: 'IN_PROGRESS',
+      activePercentage: 80
+    });
+    await request(app).post(`/api/projects/${mProjId}/tasks`).send({
+      taskName: 'Leaf B',
+      taskType: 'LEAF_TASK',
+      parentId: p1,
+      manualPercentage: null,
+      startDate: '2026-12-07',
+      endDate: '2026-12-18',
+      status: 'IN_PROGRESS',
+      activePercentage: 40
+    });
+    await request(app).post(`/api/projects/${mProjId}/tasks`).send({
+      taskName: 'Leaf C',
+      taskType: 'LEAF_TASK',
+      parentId: p2,
+      manualPercentage: null,
+      startDate: '2026-12-07',
+      endDate: '2026-12-18',
+      status: 'COMPLETED',
+      activePercentage: 100
+    });
+
+    const finalizeRes = await request(app).post(`/api/projects/${mProjId}/allocation/finalize`);
+    expect(finalizeRes.status).toBe(200);
+    expect(finalizeRes.body.data.isAllocationFinalized).toBe(true);
+
+    const progressRes = await request(app).get(
+      `/api/projects/${mProjId}/progress?asOfDate=2026-12-14`
+    );
+    expect(progressRes.status).toBe(200);
+    expect(progressRes.body.data.calculationMethodType).toBe('MILESTONE_BASED');
+    expect(progressRes.body.data.isAllocationFinalized).toBe(true);
+    // Leaf A: 80% * 25 = 20; Leaf B: 40% * 35 = 14; Leaf C: 100% * 40 = 40 => Total = 74%
+    expect(progressRes.body.data.actualProgress).toBe(74);
   });
 });

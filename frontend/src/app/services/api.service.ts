@@ -115,6 +115,30 @@ export class ApiService {
       );
   }
 
+  finalizeAllocation(projectId: string): Observable<Project> {
+    return this.http
+      .post<ApiSuccessResponse<Project>>(
+        `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/allocation/finalize`,
+        {}
+      )
+      .pipe(
+        map((res) => res.data),
+        catchError(this.handleError)
+      );
+  }
+
+  reopenAllocation(projectId: string): Observable<Project> {
+    return this.http
+      .post<ApiSuccessResponse<Project>>(
+        `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/allocation/reopen`,
+        {}
+      )
+      .pipe(
+        map((res) => res.data),
+        catchError(this.handleError)
+      );
+  }
+
   getProjectProgress(
     projectId: string,
     asOfDate?: string | null,

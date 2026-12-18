@@ -2,9 +2,9 @@
   <div class="page-hero">
     <div>
       <span class="eyebrow">Portfolio Progress Control</span>
-      <h1>Duration-Based Project Progress</h1>
+      <h1>Project Progress Control Center</h1>
       <p class="hero-subtitle">
-        Track planned vs. actual execution across multi-level project hierarchies and configurable working calendars.
+        Track planned vs. actual execution across Duration-Based and Milestone-Based project methodologies.
       </p>
     </div>
 
@@ -38,13 +38,17 @@
     <div class="kpi-card">
       <span class="kpi-label">Total Projects</span>
       <span class="kpi-value">{{ summary.totalProjects }}</span>
-      <span class="kpi-subtext">Managed in workspace</span>
+      <span class="kpi-subtext">
+        {{ summary.durationProjectsCount }} Duration &bull; {{ summary.milestoneProjectsCount }} Milestone
+      </span>
     </div>
 
     <div class="kpi-card">
       <span class="kpi-label">Active Projects</span>
       <span class="kpi-value">{{ summary.activeProjects }}</span>
-      <span class="kpi-subtext">Non-deleted schedules</span>
+      <span class="kpi-subtext">
+        {{ summary.provisionalMilestoneProjectsCount }} provisional milestone draft(s)
+      </span>
     </div>
 
     <div class="kpi-card">
@@ -54,7 +58,7 @@
         mode="determinate"
         [value]="clampPercent(summary.overallPlannedProgress)"
       ></mat-progress-bar>
-      <span class="kpi-subtext">Working-day mean across active projects</span>
+      <span class="kpi-subtext">Mean across valid non-provisional projects</span>
     </div>
 
     <div class="kpi-card">
@@ -113,7 +117,16 @@
         (keydown.enter)="openProject(item.project.projectId)"
       >
         <div class="bar-item-header">
-          <span class="bar-project-name">{{ item.project.projectName }}</span>
+          <div class="bar-title-group">
+            <span class="bar-project-name">{{ item.project.projectName }}</span>
+            <span
+              class="method-chip"
+              [class.milestone-chip]="item.project.calculationMethod === 'MILESTONE_BASED'"
+            >
+              {{ item.project.calculationMethod | calculationMethodLabel }}
+            </span>
+            <span class="prov-chip" *ngIf="item.progress.isProvisional">Provisional</span>
+          </div>
           <span class="bar-variance mono-num" [ngClass]="varianceClass(item.progress.progressVariance)">
             {{ item.progress.progressVariance | percentDisplay:true }}
           </span>
@@ -180,6 +193,25 @@
           </td>
         </ng-container>
 
+        <!-- Calculation Methodology -->
+        <ng-container matColumnDef="methodology">
+          <th mat-header-cell *matHeaderCellDef>Methodology</th>
+          <td mat-cell *matCellDef="let item">
+            <div class="method-stack">
+              <span
+                class="method-chip"
+                [class.milestone-chip]="item.project.calculationMethod === 'MILESTONE_BASED'"
+              >
+                {{ item.project.calculationMethod | calculationMethodLabel }}
+              </span>
+              <span class="sub-mode" *ngIf="item.project.calculationMethod === 'MILESTONE_BASED'">
+                {{ item.project.percentageValidationMode | validationModeLabel }}
+                <span *ngIf="item.progress.isProvisional" class="prov-chip">Provisional</span>
+              </span>
+            </div>
+          </td>
+        </ng-container>
+
         <!-- Start & End Dates -->
         <ng-container matColumnDef="dates">
           <th mat-header-cell *matHeaderCellDef>Schedule Window</th>
@@ -219,6 +251,10 @@
           <th mat-header-cell *matHeaderCellDef>Schedule Status</th>
           <td mat-cell *matCellDef="let item">
             <app-schedule-badge [indicator]="item.progress.scheduleIndicator"></app-schedule-badge>
+            <div class="portfolio-attention-warning" *ngIf="item.progress.requiresAttention">
+              <mat-icon aria-hidden="true">warning_amber</mat-icon>
+              <span>{{ item.progress.attentionWarning }}</span>
+            </div>
           </td>
         </ng-container>
 

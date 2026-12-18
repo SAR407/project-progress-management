@@ -15,16 +15,19 @@
 //   PortfolioOverviewResponse,
 //   ProjectSummaryItem
 // } from '../types/progress';
-// import {
-//   isValidTimeZone,
-//   normalizeToCivilDate
-// } from '../utils/dateCalendar';
-// import { NotFoundError, ValidationError } from '../utils/errors';
+// import { isValidTimeZone } from '../utils/dateCalendar';
+// import { ConflictError, NotFoundError, ValidationError } from '../utils/errors';
 // import {
 //   calculateProjectProgress,
 //   roundPercentage
 // } from '../utils/hierarchyAggregation';
 // import { generateId } from '../utils/idGenerator';
+// import {
+//   assertAllocationEditable,
+//   assertReadyForFinalization,
+//   assertValidMilestoneMutation
+// } from '../utils/percentageValidation';
+// import { withProjectLock } from '../utils/projectLock';
 // import { calculateProgressVariance } from '../utils/variance';
 
 // export class ProjectService {
@@ -35,7 +38,30 @@
 //   ) {}
 
 //   async listProjects(search?: string): Promise<ProjectDTO[]> {
-//     return this.projectRepo.findAllActive(search);
+//     const projects = await this.projectRepo.findAllActive(search);
+//     if (projects.length === 0) {
+//       return [];
+//     }
+
+//     const ids = projects.map((project) => project.projectId);
+//     const [tasks, calendars] = await Promise.all([
+//       this.taskRepo.findActiveByProjectIds(ids),
+//       this.calendarRepo.findByProjectIds(ids)
+//     ]);
+//     const tasksByProject = new Map<string, TaskDTO[]>();
+//     for (const task of tasks) {
+//       const group = tasksByProject.get(task.projectId) ?? [];
+//       group.push(task);
+//       tasksByProject.set(task.projectId, group);
+//     }
+//     const calendarsByProject = new Map(calendars.map((cal) => [cal.projectId, cal]));
+//     return projects.map((project) =>
+//       this.withCalculatedDates(
+//         project,
+//         tasksByProject.get(project.projectId) ?? [],
+//         calendarsByProject.get(project.projectId) ?? null
+//       )
+//     );
 //   }
 
 //   async getPortfolioOverview(
@@ -48,6 +74,9 @@
 //         summary: {
 //           totalProjects: 0,
 //           activeProjects: 0,
+//           durationProjectsCount: 0,
+//           milestoneProjectsCount: 0,
+//           provisionalMilestoneProjectsCount: 0,
 //           overallPlannedProgress: null,
 //           overallActualProgress: null,
 //           overallVariance: null,
@@ -87,6 +116,9 @@
 //     let ahead = 0;
 //     let onTrack = 0;
 //     let notApplicable = 0;
+//     let durationCount = 0;
+//     let milestoneCount = 0;
+//     let provisionalMilestoneCount = 0;
 
 //     for (const project of projects) {
 //       const projectTasks = tasksByProject.get(project.projectId) ?? [];
@@ -96,13 +128,26 @@
 //         includeHierarchy: false
 //       });
 
-//       if (evaluated.plannedProgress !== null) {
-//         plannedSum += evaluated.plannedProgress;
-//         plannedCount += 1;
+//       if (evaluated.calculationMethodType === 'MILESTONE_BASED') {
+//         milestoneCount += 1;
+//         if (evaluated.isProvisional) {
+//           provisionalMilestoneCount += 1;
+//         }
+//       } else {
+//         durationCount += 1;
 //       }
-//       if (evaluated.actualProgress !== null) {
-//         actualSum += evaluated.actualProgress;
-//         actualCount += 1;
+
+//       // Only include finalized/valid non-provisional projects in overall portfolio KPI averages
+//       // so incomplete or flexible-overallocated milestone drafts do not distort portfolio totals.
+//       if (!evaluated.isProvisional) {
+//         if (evaluated.plannedProgress !== null) {
+//           plannedSum += evaluated.plannedProgress;
+//           plannedCount += 1;
+//         }
+//         if (evaluated.actualProgress !== null) {
+//           actualSum += evaluated.actualProgress;
+//           actualCount += 1;
+//         }
 //       }
 
 //       if (evaluated.scheduleIndicator === 'BEHIND_SCHEDULE') {
@@ -121,8 +166,12 @@
 //           projectName: project.projectName,
 //           description: project.description,
 //           timezone: project.timezone,
-//           startDate: project.startDate,
-//           endDate: project.endDate,
+//           calculationMethod: evaluated.calculationMethodType,
+//           percentageValidationMode: evaluated.percentageValidationMode,
+//           isAllocationFinalized: evaluated.isAllocationFinalized,
+//           allocationFinalizedAt: evaluated.allocationFinalizedAt,
+//           startDate: evaluated.startDate,
+//           endDate: evaluated.endDate,
 //           createdAt: project.createdAt,
 //           updatedAt: project.updatedAt
 //         },
@@ -132,6 +181,10 @@
 //           actualProgress: evaluated.actualProgress,
 //           progressVariance: evaluated.progressVariance,
 //           scheduleIndicator: evaluated.scheduleIndicator,
+//           isProvisional: evaluated.isProvisional,
+//           allocatedPercentage: evaluated.allocationSummary?.allocatedPercentage ?? null,
+//           unallocatedPercentage: evaluated.allocationSummary?.unallocatedPercentage ?? null,
+//           excessAllocation: evaluated.allocationSummary?.excessAllocation ?? null,
 //           totalTaskCount: evaluated.totalTaskCount,
 //           leafTaskCount: evaluated.leafTaskCount,
 //           completedLeafTaskCount: evaluated.completedLeafTaskCount,
@@ -148,6 +201,9 @@
 //       summary: {
 //         totalProjects: projects.length,
 //         activeProjects: projects.length,
+//         durationProjectsCount: durationCount,
+//         milestoneProjectsCount: milestoneCount,
+//         provisionalMilestoneProjectsCount: provisionalMilestoneCount,
 //         overallPlannedProgress: roundPercentage(overallPlanned),
 //         overallActualProgress: roundPercentage(overallActual),
 //         overallVariance: roundPercentage(overallVariance.progressVariance),
@@ -165,7 +221,30 @@
 //     if (!project) {
 //       throw new NotFoundError(`Project "${projectId}" was not found.`);
 //     }
-//     return project;
+//     const [tasks, calendar] = await Promise.all([
+//       this.taskRepo.findActiveByProjectId(projectId),
+//       this.calendarRepo.findByProjectId(projectId)
+//     ]);
+//     return this.withCalculatedDates(project, tasks, calendar);
+//   }
+
+//   private withCalculatedDates(
+//     project: ProjectDTO,
+//     tasks: TaskDTO[],
+//     calendar: ProjectCalendarDTO | null
+//   ): ProjectDTO {
+//     const evaluated = calculateProjectProgress(project, tasks, calendar, {
+//       includeHierarchy: false
+//     });
+//     return { ...project, startDate: evaluated.startDate, endDate: evaluated.endDate };
+//   }
+
+//   private rejectManualDates(input: CreateProjectInput | UpdateProjectInput): void {
+//     if (input.startDate != null || input.endDate != null) {
+//       throw new ValidationError(
+//         'Project dates are calculated from child tasks and cannot be assigned manually.'
+//       );
+//     }
 //   }
 
 //   async createProject(input: CreateProjectInput): Promise<ProjectDTO> {
@@ -179,16 +258,10 @@
 //       throw new ValidationError(`Invalid project timezone "${timezone}".`);
 //     }
 
-//     const startDate = input.startDate
-//       ? normalizeToCivilDate(input.startDate, timezone)
-//       : null;
-//     const endDate = input.endDate
-//       ? normalizeToCivilDate(input.endDate, timezone)
-//       : null;
+//     this.rejectManualDates(input);
 
-//     if (startDate && endDate && endDate < startDate) {
-//       throw new ValidationError('Project endDate cannot be earlier than startDate.');
-//     }
+//     const calculationMethod = input.calculationMethod ?? 'DURATION_BASED';
+//     const percentageValidationMode = input.percentageValidationMode ?? 'STRICT';
 
 //     const projectId = input.projectId?.trim() || generateId('proj');
 //     const created = await this.projectRepo.create({
@@ -196,8 +269,10 @@
 //       projectName,
 //       description: input.description?.trim() ?? '',
 //       timezone,
-//       startDate,
-//       endDate
+//       calculationMethod,
+//       percentageValidationMode,
+//       startDate: null,
+//       endDate: null
 //     });
 
 //     await this.calendarRepo.upsert(created.projectId, {
@@ -213,68 +288,115 @@
 //     projectId: string,
 //     input: UpdateProjectInput
 //   ): Promise<ProjectDTO> {
-//     const existing = await this.getProjectById(projectId);
-
-//     const nextTimezone =
-//       input.timezone !== undefined ? input.timezone.trim() : existing.timezone;
-//     if (!isValidTimeZone(nextTimezone)) {
-//       throw new ValidationError(`Invalid project timezone "${nextTimezone}".`);
-//     }
-
-//     let nextStartDate = existing.startDate;
-//     if (input.startDate !== undefined) {
-//       nextStartDate = input.startDate
-//         ? normalizeToCivilDate(input.startDate, nextTimezone)
-//         : null;
-//     }
-
-//     let nextEndDate = existing.endDate;
-//     if (input.endDate !== undefined) {
-//       nextEndDate = input.endDate
-//         ? normalizeToCivilDate(input.endDate, nextTimezone)
-//         : null;
-//     }
-
-//     if (nextStartDate && nextEndDate && nextEndDate < nextStartDate) {
-//       throw new ValidationError('Project endDate cannot be earlier than startDate.');
-//     }
-
-//     const updateData: UpdateProjectInput = {};
-//     if (input.projectName !== undefined) {
-//       const trimmedName = input.projectName.trim();
-//       if (!trimmedName) {
-//         throw new ValidationError('projectName cannot be empty.');
+//     this.rejectManualDates(input);
+//     return withProjectLock(projectId, async () => {
+//       const existing = await this.projectRepo.findActiveById(projectId);
+//       if (!existing) {
+//         throw new NotFoundError(`Project "${projectId}" was not found.`);
 //       }
-//       updateData.projectName = trimmedName;
-//     }
-//     if (input.description !== undefined) {
-//       updateData.description = input.description.trim();
-//     }
-//     if (input.timezone !== undefined) {
-//       updateData.timezone = nextTimezone;
-//     }
-//     if (input.startDate !== undefined) {
-//       updateData.startDate = nextStartDate;
-//     }
-//     if (input.endDate !== undefined) {
-//       updateData.endDate = nextEndDate;
-//     }
 
-//     const updated = await this.projectRepo.update(projectId, updateData);
-//     if (!updated) {
-//       throw new NotFoundError(`Project "${projectId}" was not found.`);
-//     }
+//       if (
+//         input.calculationMethod !== undefined &&
+//         input.calculationMethod !== existing.calculationMethod
+//       ) {
+//         throw new ConflictError(
+//           `calculationMethod is immutable after project creation and cannot be changed from ${existing.calculationMethod} to ${input.calculationMethod}.`
+//         );
+//       }
 
-//     if (input.timezone !== undefined && input.timezone !== existing.timezone) {
-//       const existingCal = await this.calendarRepo.findByProjectId(projectId);
-//       await this.calendarRepo.upsert(projectId, {
-//         workingDaysOfWeek: existingCal?.workingDaysOfWeek ?? [...DEFAULT_WORKING_DAYS_OF_WEEK],
-//         holidays: existingCal?.holidayDetails ?? existingCal?.holidays ?? [],
-//         timezone: nextTimezone
+//       const nextTimezone =
+//         input.timezone !== undefined ? input.timezone.trim() : existing.timezone;
+//       if (!isValidTimeZone(nextTimezone)) {
+//         throw new ValidationError(`Invalid project timezone "${nextTimezone}".`);
+//       }
+
+//       const updateData: UpdateProjectInput = {};
+//       if (input.projectName !== undefined) {
+//         const trimmedName = input.projectName.trim();
+//         if (!trimmedName) {
+//           throw new ValidationError('projectName cannot be empty.');
+//         }
+//         updateData.projectName = trimmedName;
+//       }
+//       if (input.description !== undefined) {
+//         updateData.description = input.description.trim();
+//       }
+//       if (input.timezone !== undefined) {
+//         updateData.timezone = nextTimezone;
+//       }
+//       if (input.percentageValidationMode !== undefined) {
+//         if (existing.calculationMethod !== 'MILESTONE_BASED') {
+//           throw new ValidationError(
+//             'percentageValidationMode is only configurable for MILESTONE_BASED projects.'
+//           );
+//         }
+//         if (input.percentageValidationMode !== existing.percentageValidationMode) {
+//           assertAllocationEditable(existing);
+//           const tasks = await this.taskRepo.findActiveByProjectId(projectId);
+//           assertValidMilestoneMutation(projectId, tasks, input.percentageValidationMode);
+//         }
+//         updateData.percentageValidationMode = input.percentageValidationMode;
+//       }
+
+//       const updated = await this.projectRepo.update(projectId, updateData);
+//       if (!updated) {
+//         throw new NotFoundError(`Project "${projectId}" was not found.`);
+//       }
+
+//       if (input.timezone !== undefined && input.timezone !== existing.timezone) {
+//         const existingCal = await this.calendarRepo.findByProjectId(projectId);
+//         await this.calendarRepo.upsert(projectId, {
+//           workingDaysOfWeek:
+//             existingCal?.workingDaysOfWeek ?? [...DEFAULT_WORKING_DAYS_OF_WEEK],
+//           holidays: existingCal?.holidayDetails ?? existingCal?.holidays ?? [],
+//           timezone: nextTimezone
+//         });
+//       }
+
+//       return this.getProjectById(projectId);
+//     });
+//   }
+
+//   async finalizeAllocation(projectId: string): Promise<ProjectDTO> {
+//     return withProjectLock(projectId, async () => {
+//       const existing = await this.projectRepo.findActiveById(projectId);
+//       if (!existing) {
+//         throw new NotFoundError(`Project "${projectId}" was not found.`);
+//       }
+//       const tasks = await this.taskRepo.findActiveByProjectId(projectId);
+//       assertReadyForFinalization(existing, tasks);
+
+//       const updated = await this.projectRepo.update(projectId, {
+//         isAllocationFinalized: true,
+//         allocationFinalizedAt: new Date().toISOString()
 //       });
-//     }
+//       if (!updated) {
+//         throw new NotFoundError(`Project "${projectId}" was not found.`);
+//       }
+//       return this.withCalculatedDates(updated, tasks, null);
+//     });
+//   }
 
-//     return updated;
+//   async reopenAllocation(projectId: string): Promise<ProjectDTO> {
+//     return withProjectLock(projectId, async () => {
+//       const existing = await this.projectRepo.findActiveById(projectId);
+//       if (!existing) {
+//         throw new NotFoundError(`Project "${projectId}" was not found.`);
+//       }
+//       if (existing.calculationMethod !== 'MILESTONE_BASED') {
+//         throw new ValidationError(
+//           'Allocation finalization is only applicable to MILESTONE_BASED projects.'
+//         );
+//       }
+//       const updated = await this.projectRepo.update(projectId, {
+//         isAllocationFinalized: false,
+//         allocationFinalizedAt: null
+//       });
+//       if (!updated) {
+//         throw new NotFoundError(`Project "${projectId}" was not found.`);
+//       }
+//       return this.getProjectById(projectId);
+//     });
 //   }
 
 //   async deleteProject(projectId: string): Promise<void> {
@@ -285,10 +407,8 @@
 //     await this.taskRepo.softDeleteByProjectId(projectId);
 //   }
 // }
-//-----------------------------------
-
-
-  import { DEFAULT_WORKING_DAYS_OF_WEEK } from '../config/progressConfig';
+//---------------
+import { DEFAULT_WORKING_DAYS_OF_WEEK } from '../config/progressConfig';
 import {
   ICalendarRepository,
   IProjectRepository,
@@ -305,15 +425,19 @@ import {
   PortfolioOverviewResponse,
   ProjectSummaryItem
 } from '../types/progress';
-import {
-  isValidTimeZone
-} from '../utils/dateCalendar';
-import { NotFoundError, ValidationError } from '../utils/errors';
+import { isValidTimeZone } from '../utils/dateCalendar';
+import { ConflictError, NotFoundError, ValidationError } from '../utils/errors';
 import {
   calculateProjectProgress,
   roundPercentage
 } from '../utils/hierarchyAggregation';
 import { generateId } from '../utils/idGenerator';
+import {
+  assertAllocationEditable,
+  assertReadyForFinalization,
+  assertValidMilestoneMutation
+} from '../utils/percentageValidation';
+import { withProjectLock } from '../utils/projectLock';
 import { calculateProgressVariance } from '../utils/variance';
 
 export class ProjectService {
@@ -325,7 +449,9 @@ export class ProjectService {
 
   async listProjects(search?: string): Promise<ProjectDTO[]> {
     const projects = await this.projectRepo.findAllActive(search);
-    if (projects.length === 0) return [];
+    if (projects.length === 0) {
+      return [];
+    }
 
     const ids = projects.map((project) => project.projectId);
     const [tasks, calendars] = await Promise.all([
@@ -339,11 +465,13 @@ export class ProjectService {
       tasksByProject.set(task.projectId, group);
     }
     const calendarsByProject = new Map(calendars.map((cal) => [cal.projectId, cal]));
-    return projects.map((project) => this.withCalculatedDates(
-      project,
-      tasksByProject.get(project.projectId) ?? [],
-      calendarsByProject.get(project.projectId) ?? null
-    ));
+    return projects.map((project) =>
+      this.withCalculatedDates(
+        project,
+        tasksByProject.get(project.projectId) ?? [],
+        calendarsByProject.get(project.projectId) ?? null
+      )
+    );
   }
 
   async getPortfolioOverview(
@@ -356,6 +484,9 @@ export class ProjectService {
         summary: {
           totalProjects: 0,
           activeProjects: 0,
+          durationProjectsCount: 0,
+          milestoneProjectsCount: 0,
+          provisionalMilestoneProjectsCount: 0,
           overallPlannedProgress: null,
           overallActualProgress: null,
           overallVariance: null,
@@ -395,6 +526,9 @@ export class ProjectService {
     let ahead = 0;
     let onTrack = 0;
     let notApplicable = 0;
+    let durationCount = 0;
+    let milestoneCount = 0;
+    let provisionalMilestoneCount = 0;
 
     for (const project of projects) {
       const projectTasks = tasksByProject.get(project.projectId) ?? [];
@@ -404,13 +538,26 @@ export class ProjectService {
         includeHierarchy: false
       });
 
-      if (evaluated.plannedProgress !== null) {
-        plannedSum += evaluated.plannedProgress;
-        plannedCount += 1;
+      if (evaluated.calculationMethodType === 'MILESTONE_BASED') {
+        milestoneCount += 1;
+        if (evaluated.isProvisional) {
+          provisionalMilestoneCount += 1;
+        }
+      } else {
+        durationCount += 1;
       }
-      if (evaluated.actualProgress !== null) {
-        actualSum += evaluated.actualProgress;
-        actualCount += 1;
+
+      // Only include finalized/valid non-provisional projects in overall portfolio KPI averages
+      // so incomplete or flexible-overallocated milestone drafts do not distort portfolio totals.
+      if (!evaluated.isProvisional) {
+        if (evaluated.plannedProgress !== null) {
+          plannedSum += evaluated.plannedProgress;
+          plannedCount += 1;
+        }
+        if (evaluated.actualProgress !== null) {
+          actualSum += evaluated.actualProgress;
+          actualCount += 1;
+        }
       }
 
       if (evaluated.scheduleIndicator === 'BEHIND_SCHEDULE') {
@@ -429,6 +576,10 @@ export class ProjectService {
           projectName: project.projectName,
           description: project.description,
           timezone: project.timezone,
+          calculationMethod: evaluated.calculationMethodType,
+          percentageValidationMode: evaluated.percentageValidationMode,
+          isAllocationFinalized: evaluated.isAllocationFinalized,
+          allocationFinalizedAt: evaluated.allocationFinalizedAt,
           startDate: evaluated.startDate,
           endDate: evaluated.endDate,
           createdAt: project.createdAt,
@@ -440,6 +591,12 @@ export class ProjectService {
           actualProgress: evaluated.actualProgress,
           progressVariance: evaluated.progressVariance,
           scheduleIndicator: evaluated.scheduleIndicator,
+          requiresAttention: evaluated.requiresAttention,
+          attentionWarning: evaluated.attentionWarning,
+          isProvisional: evaluated.isProvisional,
+          allocatedPercentage: evaluated.allocationSummary?.allocatedPercentage ?? null,
+          unallocatedPercentage: evaluated.allocationSummary?.unallocatedPercentage ?? null,
+          excessAllocation: evaluated.allocationSummary?.excessAllocation ?? null,
           totalTaskCount: evaluated.totalTaskCount,
           leafTaskCount: evaluated.leafTaskCount,
           completedLeafTaskCount: evaluated.completedLeafTaskCount,
@@ -456,6 +613,9 @@ export class ProjectService {
       summary: {
         totalProjects: projects.length,
         activeProjects: projects.length,
+        durationProjectsCount: durationCount,
+        milestoneProjectsCount: milestoneCount,
+        provisionalMilestoneProjectsCount: provisionalMilestoneCount,
         overallPlannedProgress: roundPercentage(overallPlanned),
         overallActualProgress: roundPercentage(overallActual),
         overallVariance: roundPercentage(overallVariance.progressVariance),
@@ -493,7 +653,9 @@ export class ProjectService {
 
   private rejectManualDates(input: CreateProjectInput | UpdateProjectInput): void {
     if (input.startDate != null || input.endDate != null) {
-      throw new ValidationError('Project dates are calculated from child tasks and cannot be assigned manually.');
+      throw new ValidationError(
+        'Project dates are calculated from child tasks and cannot be assigned manually.'
+      );
     }
   }
 
@@ -510,12 +672,17 @@ export class ProjectService {
 
     this.rejectManualDates(input);
 
+    const calculationMethod = input.calculationMethod ?? 'DURATION_BASED';
+    const percentageValidationMode = input.percentageValidationMode ?? 'STRICT';
+
     const projectId = input.projectId?.trim() || generateId('proj');
     const created = await this.projectRepo.create({
       projectId,
       projectName,
       description: input.description?.trim() ?? '',
       timezone,
+      calculationMethod,
+      percentageValidationMode,
       startDate: null,
       endDate: null
     });
@@ -534,46 +701,114 @@ export class ProjectService {
     input: UpdateProjectInput
   ): Promise<ProjectDTO> {
     this.rejectManualDates(input);
-    const existing = await this.projectRepo.findActiveById(projectId);
-    if (!existing) {
-      throw new NotFoundError(`Project "${projectId}" was not found.`);
-    }
-
-    const nextTimezone =
-      input.timezone !== undefined ? input.timezone.trim() : existing.timezone;
-    if (!isValidTimeZone(nextTimezone)) {
-      throw new ValidationError(`Invalid project timezone "${nextTimezone}".`);
-    }
-
-    const updateData: UpdateProjectInput = {};
-    if (input.projectName !== undefined) {
-      const trimmedName = input.projectName.trim();
-      if (!trimmedName) {
-        throw new ValidationError('projectName cannot be empty.');
+    return withProjectLock(projectId, async () => {
+      const existing = await this.projectRepo.findActiveById(projectId);
+      if (!existing) {
+        throw new NotFoundError(`Project "${projectId}" was not found.`);
       }
-      updateData.projectName = trimmedName;
-    }
-    if (input.description !== undefined) {
-      updateData.description = input.description.trim();
-    }
-    if (input.timezone !== undefined) {
-      updateData.timezone = nextTimezone;
-    }
-    const updated = await this.projectRepo.update(projectId, updateData);
-    if (!updated) {
-      throw new NotFoundError(`Project "${projectId}" was not found.`);
-    }
 
-    if (input.timezone !== undefined && input.timezone !== existing.timezone) {
-      const existingCal = await this.calendarRepo.findByProjectId(projectId);
-      await this.calendarRepo.upsert(projectId, {
-        workingDaysOfWeek: existingCal?.workingDaysOfWeek ?? [...DEFAULT_WORKING_DAYS_OF_WEEK],
-        holidays: existingCal?.holidayDetails ?? existingCal?.holidays ?? [],
-        timezone: nextTimezone
+      if (
+        input.calculationMethod !== undefined &&
+        input.calculationMethod !== existing.calculationMethod
+      ) {
+        throw new ConflictError(
+          `calculationMethod is immutable after project creation and cannot be changed from ${existing.calculationMethod} to ${input.calculationMethod}.`
+        );
+      }
+
+      const nextTimezone =
+        input.timezone !== undefined ? input.timezone.trim() : existing.timezone;
+      if (!isValidTimeZone(nextTimezone)) {
+        throw new ValidationError(`Invalid project timezone "${nextTimezone}".`);
+      }
+
+      const updateData: UpdateProjectInput = {};
+      if (input.projectName !== undefined) {
+        const trimmedName = input.projectName.trim();
+        if (!trimmedName) {
+          throw new ValidationError('projectName cannot be empty.');
+        }
+        updateData.projectName = trimmedName;
+      }
+      if (input.description !== undefined) {
+        updateData.description = input.description.trim();
+      }
+      if (input.timezone !== undefined) {
+        updateData.timezone = nextTimezone;
+      }
+      if (input.percentageValidationMode !== undefined) {
+        if (existing.calculationMethod !== 'MILESTONE_BASED') {
+          throw new ValidationError(
+            'percentageValidationMode is only configurable for MILESTONE_BASED projects.'
+          );
+        }
+        if (input.percentageValidationMode !== existing.percentageValidationMode) {
+          assertAllocationEditable(existing);
+          const tasks = await this.taskRepo.findActiveByProjectId(projectId);
+          assertValidMilestoneMutation(projectId, tasks, input.percentageValidationMode);
+        }
+        updateData.percentageValidationMode = input.percentageValidationMode;
+      }
+
+      const updated = await this.projectRepo.update(projectId, updateData);
+      if (!updated) {
+        throw new NotFoundError(`Project "${projectId}" was not found.`);
+      }
+
+      if (input.timezone !== undefined && input.timezone !== existing.timezone) {
+        const existingCal = await this.calendarRepo.findByProjectId(projectId);
+        await this.calendarRepo.upsert(projectId, {
+          workingDaysOfWeek:
+            existingCal?.workingDaysOfWeek ?? [...DEFAULT_WORKING_DAYS_OF_WEEK],
+          holidays: existingCal?.holidayDetails ?? existingCal?.holidays ?? [],
+          timezone: nextTimezone
+        });
+      }
+
+      return this.getProjectById(projectId);
+    });
+  }
+
+  async finalizeAllocation(projectId: string): Promise<ProjectDTO> {
+    return withProjectLock(projectId, async () => {
+      const existing = await this.projectRepo.findActiveById(projectId);
+      if (!existing) {
+        throw new NotFoundError(`Project "${projectId}" was not found.`);
+      }
+      const tasks = await this.taskRepo.findActiveByProjectId(projectId);
+      assertReadyForFinalization(existing, tasks);
+
+      const updated = await this.projectRepo.update(projectId, {
+        isAllocationFinalized: true,
+        allocationFinalizedAt: new Date().toISOString()
       });
-    }
+      if (!updated) {
+        throw new NotFoundError(`Project "${projectId}" was not found.`);
+      }
+      return this.withCalculatedDates(updated, tasks, null);
+    });
+  }
 
-    return this.getProjectById(projectId);
+  async reopenAllocation(projectId: string): Promise<ProjectDTO> {
+    return withProjectLock(projectId, async () => {
+      const existing = await this.projectRepo.findActiveById(projectId);
+      if (!existing) {
+        throw new NotFoundError(`Project "${projectId}" was not found.`);
+      }
+      if (existing.calculationMethod !== 'MILESTONE_BASED') {
+        throw new ValidationError(
+          'Allocation finalization is only applicable to MILESTONE_BASED projects.'
+        );
+      }
+      const updated = await this.projectRepo.update(projectId, {
+        isAllocationFinalized: false,
+        allocationFinalizedAt: null
+      });
+      if (!updated) {
+        throw new NotFoundError(`Project "${projectId}" was not found.`);
+      }
+      return this.getProjectById(projectId);
+    });
   }
 
   async deleteProject(projectId: string): Promise<void> {
